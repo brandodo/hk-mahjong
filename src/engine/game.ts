@@ -1,8 +1,7 @@
-import { type GameState, GamePhase, type PlayerState, type GameAction } from './gameState';
-import { Wind } from './tiles';
-import { buildWall } from './wall';
+import { type GameState, GamePhase, type PlayerState, type GameAction, MeldType } from './gameState';
+import { type Tile, Wind, tilesMatch, tileToString } from './tiles';
+import { buildWall, drawFromLive, drawFromDead } from './wall';
 import { dealTiles } from './deal';
-import { drawFromLive } from './wall';
 
 export type GameOptions = {
   seed?: number;
@@ -111,10 +110,232 @@ function handleDraw(state: GameState): GameState {
   };
 }
 
-// Stubs — implemented in Task 9
-function handlePong(state: GameState): GameState { return state; }
-function handleChow(state: GameState, _tiles: [string, string]): GameState { return state; }
-function handleKong(state: GameState): GameState { return state; }
-function handleConcealedKong(state: GameState, _tileId: string): GameState { return state; }
-function handleAddKong(state: GameState, _tileId: string): GameState { return state; }
+function findMatchingTiles(hand: Tile[], target: Tile, count: number): number[] {
+  const indices: number[] = [];
+  for (let i = 0; i < hand.length && indices.length < count; i++) {
+    if (tilesMatch(hand[i], target)) {
+      indices.push(i);
+    }
+  }
+  return indices.length === count ? indices : [];
+}
+
+function removeByIndices(arr: Tile[], indices: number[]): Tile[] {
+  const sorted = [...indices].sort((a, b) => b - a); // remove from end first
+  const result = [...arr];
+  for (const idx of sorted) {
+    result.splice(idx, 1);
+  }
+  return result;
+}
+
+function handlePong(state: GameState): GameState {
+  if (state.phase !== GamePhase.CallWindow || !state.lastDiscard) return state;
+  const discardedTile = state.lastDiscard.tile;
+  const discarder = state.lastDiscard.player;
+
+  // Find a player (not the discarder) who has 2 matching tiles
+  for (let p = 0; p < 4; p++) {
+    if (p === discarder) continue;
+    const indices = findMatchingTiles(state.players[p].hand, discardedTile, 2);
+    if (indices.length === 2) {
+      const usedTiles = indices.map(i => state.players[p].hand[i]);
+      const newHand = removeByIndices(state.players[p].hand, indices);
+
+      const newPlayers = [...state.players] as GameState['players'];
+      newPlayers[p] = {
+        ...state.players[p],
+        hand: newHand,
+        melds: [...state.players[p].melds, {
+          type: MeldType.Pong,
+          tiles: [...usedTiles, discardedTile],
+          fromPlayer: discarder,
+        }],
+      };
+
+      return {
+        ...state,
+        players: newPlayers,
+        phase: GamePhase.Discarding,
+        activePlayer: p,
+        lastDiscard: null,
+      };
+    }
+  }
+  return state;
+}
+
+function handleChow(state: GameState, tileIds: [string, string]): GameState {
+  if (state.phase !== GamePhase.CallWindow || !state.lastDiscard) return state;
+  const discardedTile = state.lastDiscard.tile;
+  const discarder = state.lastDiscard.player;
+
+  // Only next player in turn order can chow
+  const caller = (discarder + 1) % 4;
+  const hand = state.players[caller].hand;
+
+  const idx1 = hand.findIndex(t => t.id === tileIds[0]);
+  const idx2 = hand.findIndex(t => t.id === tileIds[1]);
+  if (idx1 === -1 || idx2 === -1) throw new Error('Chow tiles not in hand');
+
+  const tile1 = hand[idx1];
+  const tile2 = hand[idx2];
+
+  // Validate they form a sequence with the discarded tile
+  const allThree = [discardedTile, tile1, tile2];
+  if (!isValidSequence(allThree)) throw new Error('Not a valid sequence');
+
+  const newHand = removeByIndices(hand, [idx1, idx2].sort((a, b) => b - a));
+
+  const newPlayers = [...state.players] as GameState['players'];
+  newPlayers[caller] = {
+    ...state.players[caller],
+    hand: newHand,
+    melds: [...state.players[caller].melds, {
+      type: MeldType.Chow,
+      tiles: allThree,
+      fromPlayer: discarder,
+    }],
+  };
+
+  return {
+    ...state,
+    players: newPlayers,
+    phase: GamePhase.Discarding,
+    activePlayer: caller,
+    lastDiscard: null,
+  };
+}
+
+function isValidSequence(tiles: Tile[]): boolean {
+  // All must be suited, same suit
+  if (!tiles.every(t => t.kind === 'suited')) return false;
+  const suited = tiles as Array<Tile & { suit: string; rank: number }>;
+  if (new Set(suited.map(t => t.suit)).size !== 1) return false;
+  const ranks = suited.map(t => t.rank).sort((a, b) => a - b);
+  return ranks[1] === ranks[0] + 1 && ranks[2] === ranks[1] + 1;
+}
+
+function handleKong(state: GameState): GameState {
+  if (state.phase !== GamePhase.CallWindow || !state.lastDiscard) return state;
+  const discardedTile = state.lastDiscard.tile;
+  const discarder = state.lastDiscard.player;
+
+  // Find a player (not the discarder) who has 3 matching tiles
+  for (let p = 0; p < 4; p++) {
+    if (p === discarder) continue;
+    const indices = findMatchingTiles(state.players[p].hand, discardedTile, 3);
+    if (indices.length === 3) {
+      const usedTiles = indices.map(i => state.players[p].hand[i]);
+      const newHand = removeByIndices(state.players[p].hand, indices);
+
+      // Draw replacement from dead wall
+      const drawResult = drawFromDead(state.wall);
+      if (!drawResult) throw new Error('Dead wall exhausted');
+      newHand.push(drawResult.tile);
+
+      const newPlayers = [...state.players] as GameState['players'];
+      newPlayers[p] = {
+        ...state.players[p],
+        hand: newHand,
+        melds: [...state.players[p].melds, {
+          type: MeldType.Kong,
+          tiles: [...usedTiles, discardedTile],
+          fromPlayer: discarder,
+        }],
+      };
+
+      return {
+        ...state,
+        wall: drawResult.wall,
+        players: newPlayers,
+        phase: GamePhase.Discarding,
+        activePlayer: p,
+        lastDiscard: null,
+      };
+    }
+  }
+  return state;
+}
+
+function handleConcealedKong(state: GameState, tileId: string): GameState {
+  if (state.phase !== GamePhase.Discarding) return state;
+  const player = state.players[state.activePlayer];
+  const targetTile = player.hand.find(t => t.id === tileId);
+  if (!targetTile) throw new Error('Tile not in hand');
+
+  const indices = findMatchingTiles(player.hand, targetTile, 4);
+  if (indices.length !== 4) throw new Error('Need 4 matching tiles for concealed kong');
+
+  const usedTiles = indices.map(i => player.hand[i]);
+  const newHand = removeByIndices(player.hand, indices);
+
+  // Draw replacement from dead wall
+  const drawResult = drawFromDead(state.wall);
+  if (!drawResult) throw new Error('Dead wall exhausted');
+  newHand.push(drawResult.tile);
+
+  const newPlayers = [...state.players] as GameState['players'];
+  newPlayers[state.activePlayer] = {
+    ...player,
+    hand: newHand,
+    melds: [...player.melds, {
+      type: MeldType.ConcealedKong,
+      tiles: usedTiles,
+    }],
+  };
+
+  return {
+    ...state,
+    wall: drawResult.wall,
+    players: newPlayers,
+    phase: GamePhase.Discarding,
+  };
+}
+
+function handleAddKong(state: GameState, tileId: string): GameState {
+  if (state.phase !== GamePhase.Discarding) return state;
+  const player = state.players[state.activePlayer];
+  const tileIdx = player.hand.findIndex(t => t.id === tileId);
+  if (tileIdx === -1) throw new Error('Tile not in hand');
+
+  const tile = player.hand[tileIdx];
+
+  // Find existing pong with matching tiles
+  const pongIdx = player.melds.findIndex(
+    m => m.type === MeldType.Pong && tilesMatch(m.tiles[0], tile)
+  );
+  if (pongIdx === -1) throw new Error('No matching pong to add to');
+
+  const newHand = [...player.hand];
+  newHand.splice(tileIdx, 1);
+
+  // Draw replacement from dead wall
+  const drawResult = drawFromDead(state.wall);
+  if (!drawResult) throw new Error('Dead wall exhausted');
+  newHand.push(drawResult.tile);
+
+  const newMelds = [...player.melds];
+  newMelds[pongIdx] = {
+    type: MeldType.Kong,
+    tiles: [...player.melds[pongIdx].tiles, tile],
+    fromPlayer: player.melds[pongIdx].fromPlayer,
+  };
+
+  const newPlayers = [...state.players] as GameState['players'];
+  newPlayers[state.activePlayer] = {
+    ...player,
+    hand: newHand,
+    melds: newMelds,
+  };
+
+  return {
+    ...state,
+    wall: drawResult.wall,
+    players: newPlayers,
+    phase: GamePhase.Discarding,
+  };
+}
+
+// Stub — implemented in Task 11
 function handleWin(state: GameState): GameState { return state; }
