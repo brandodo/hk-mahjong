@@ -169,3 +169,119 @@ describe('Faan Calculator — Basic Scoring', () => {
     expect(result.total).toBe(result.elements.reduce((sum, e) => sum + e.faan, 0));
   });
 });
+
+describe('Faan Calculator — Special Hands', () => {
+  test('Small Three Dragons = 5 faan (2 dragon pongs + dragon pair)', () => {
+    // dr dr dr + dg dg dg + dw dw (pair) + b1b2b3 + c1c2c3
+    const result = calculateFaan({
+      concealedTiles: tiles(['dr','dr','dr','dg','dg','dg','dw','dw','b1','b2','b3','c1','c2','c3']),
+      melds: [],
+      bonusTiles: [],
+      seatWind: Wind.South,
+      prevailingWind: Wind.East,
+      selfDrawn: false,
+    });
+    expect(result.elements.some(e => e.name === 'Small Three Dragons')).toBe(true);
+    expect(result.elements.find(e => e.name === 'Small Three Dragons')?.faan).toBe(5);
+  });
+
+  test('Big Three Dragons = 8 faan (3 dragon pongs)', () => {
+    // dr dr dr + dg dg dg + dw dw dw + b1b2b3 + c1c1
+    const result = calculateFaan({
+      concealedTiles: tiles(['dr','dr','dr','dg','dg','dg','dw','dw','dw','b1','b2','b3','c1','c1']),
+      melds: [],
+      bonusTiles: [],
+      seatWind: Wind.South,
+      prevailingWind: Wind.East,
+      selfDrawn: false,
+    });
+    expect(result.elements.some(e => e.name === 'Big Three Dragons')).toBe(true);
+    expect(result.elements.find(e => e.name === 'Big Three Dragons')?.faan).toBe(8);
+  });
+
+  test('All Honors = 13 faan (limit)', () => {
+    // we we we + ws ws ws + wn wn wn + dr dr dr + dg dg
+    const result = calculateFaan({
+      concealedTiles: tiles(['we','we','we','ws','ws','ws','wn','wn','wn','dr','dr','dr','dg','dg']),
+      melds: [],
+      bonusTiles: [],
+      seatWind: Wind.East,
+      prevailingWind: Wind.East,
+      selfDrawn: false,
+    });
+    expect(result.elements.some(e => e.name === 'All Honors')).toBe(true);
+    expect(result.total).toBeGreaterThanOrEqual(13);
+  });
+
+  test('All Terminals = 13 faan (limit)', () => {
+    // b1b1b1 + b9b9b9 + c1c1c1 + c9c9c9 + d1d1
+    const result = calculateFaan({
+      concealedTiles: tiles(['b1','b1','b1','b9','b9','b9','c1','c1','c1','c9','c9','c9','d1','d1']),
+      melds: [],
+      bonusTiles: [],
+      seatWind: Wind.South,
+      prevailingWind: Wind.East,
+      selfDrawn: false,
+    });
+    expect(result.elements.some(e => e.name === 'All Terminals')).toBe(true);
+    expect(result.total).toBeGreaterThanOrEqual(13);
+  });
+
+  test('Thirteen Orphans = 13 faan (limit)', () => {
+    const result = calculateFaan({
+      concealedTiles: tiles(['b1','b9','c1','c9','d1','d9','we','ws','ww','wn','dr','dg','dw','b1']),
+      melds: [],
+      bonusTiles: [],
+      seatWind: Wind.South,
+      prevailingWind: Wind.East,
+      selfDrawn: false,
+    });
+    expect(result.elements.some(e => e.name === 'Thirteen Orphans')).toBe(true);
+    expect(result.total).toBeGreaterThanOrEqual(13);
+  });
+
+  test('Seven Pairs = 4 faan', () => {
+    const result = calculateFaan({
+      concealedTiles: tiles(['b1','b1','b2','b2','b3','b3','c1','c1','c2','c2','c3','c3','d1','d1']),
+      melds: [],
+      bonusTiles: [],
+      seatWind: Wind.South,
+      prevailingWind: Wind.East,
+      selfDrawn: false,
+    });
+    expect(result.elements.some(e => e.name === 'Seven Pairs')).toBe(true);
+    expect(result.elements.find(e => e.name === 'Seven Pairs')?.faan).toBe(4);
+  });
+
+  test('All Kongs = 13 faan (limit)', () => {
+    const result = calculateFaan({
+      concealedTiles: tiles(['d1','d1']),
+      melds: [
+        meld(MeldType.Kong, ['b1','b1','b1','b1'], 1),
+        meld(MeldType.Kong, ['b2','b2','b2','b2'], 2),
+        meld(MeldType.Kong, ['c1','c1','c1','c1'], 3),
+        meld(MeldType.ConcealedKong, ['c2','c2','c2','c2']),
+      ],
+      bonusTiles: [],
+      seatWind: Wind.South,
+      prevailingWind: Wind.East,
+      selfDrawn: false,
+    });
+    expect(result.elements.some(e => e.name === 'All Kongs')).toBe(true);
+    expect(result.total).toBeGreaterThanOrEqual(13);
+  });
+
+  test('Big Four Winds = 13 faan (limit)', () => {
+    // we we we + ws ws ws + ww ww ww + wn wn wn + b1b1
+    const result = calculateFaan({
+      concealedTiles: tiles(['we','we','we','ws','ws','ws','ww','ww','ww','wn','wn','wn','b1','b1']),
+      melds: [],
+      bonusTiles: [],
+      seatWind: Wind.East,
+      prevailingWind: Wind.East,
+      selfDrawn: false,
+    });
+    expect(result.elements.some(e => e.name === 'Big Four Winds')).toBe(true);
+    expect(result.total).toBeGreaterThanOrEqual(13);
+  });
+});

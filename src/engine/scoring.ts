@@ -24,6 +24,98 @@ export function calculateFaan(input: ScoringInput): FaanResult {
   const elements: FaanElement[] = [];
   const allTiles = [...input.concealedTiles, ...input.melds.flatMap(m => m.tiles)];
   const allMelds = extractMelds(input.concealedTiles, input.melds);
+  const allNotations = allTiles.map(t => tileToString(t));
+
+  // === Special / Limit Hands (check first) ===
+
+  // Thirteen Orphans
+  if (checkThirteenOrphans(allNotations)) {
+    elements.push({ name: 'Thirteen Orphans', faan: 13 });
+    const total = Math.min(elements.reduce((sum, e) => sum + e.faan, 0), 13);
+    return { elements, total: 13 };
+  }
+
+  // Seven Pairs
+  if (checkSevenPairs(allNotations)) {
+    elements.push({ name: 'Seven Pairs', faan: 4 });
+    // Still check other scoring elements below, but add Seven Pairs
+  }
+
+  // All Kongs
+  const kongMelds = [...input.melds, ...allMelds].filter(
+    m => m.type === MeldType.Kong || m.type === 'kong' || m.type === MeldType.ConcealedKong || m.type === 'concealed_kong'
+  );
+  if (input.melds.length === 4 && input.melds.every(m => m.type === MeldType.Kong || m.type === MeldType.ConcealedKong)) {
+    elements.push({ name: 'All Kongs', faan: 13 });
+    return { elements, total: 13 };
+  }
+
+  // Big Four Winds (pong/kong of all 4 winds)
+  const windPongs = allMelds.filter(m =>
+    (m.type === 'pong' || m.type === 'kong' || m.type === 'concealed_kong') &&
+    m.tiles[0].kind === TileKind.Wind
+  );
+  const windPongWinds = new Set(windPongs.map(m => tileToString(m.tiles[0])));
+  if (windPongWinds.size === 4) {
+    elements.push({ name: 'Big Four Winds', faan: 13 });
+    return { elements, total: 13 };
+  }
+
+  // All Honors (all tiles are winds or dragons)
+  if (allTiles.length > 0 && allTiles.every(t => t.kind === TileKind.Wind || t.kind === TileKind.Dragon)) {
+    elements.push({ name: 'All Honors', faan: 13 });
+    return { elements, total: 13 };
+  }
+
+  // All Terminals (all tiles are 1s or 9s)
+  if (allTiles.length > 0 && allTiles.every(t =>
+    t.kind === TileKind.Suited && ((t as { rank: number }).rank === 1 || (t as { rank: number }).rank === 9)
+  )) {
+    elements.push({ name: 'All Terminals', faan: 13 });
+    return { elements, total: 13 };
+  }
+
+  // Nine Gates check omitted for now (very rare, complex validation)
+
+  // Big Three Dragons (pong/kong of all 3 dragons)
+  const dragonPongMelds = allMelds.filter(m =>
+    (m.type === 'pong' || m.type === 'kong' || m.type === 'concealed_kong') &&
+    m.tiles[0].kind === TileKind.Dragon
+  );
+  const dragonPongTypes = new Set(dragonPongMelds.map(m => tileToString(m.tiles[0])));
+  if (dragonPongTypes.size === 3) {
+    elements.push({ name: 'Big Three Dragons', faan: 8 });
+    // Don't add individual dragon pong faan — Big Three Dragons subsumes them
+    addNonDragonScoring(elements, input, allTiles, allMelds);
+    const total = elements.reduce((sum, e) => sum + e.faan, 0);
+    return { elements, total };
+  }
+
+  // Small Three Dragons (2 dragon pongs + dragon pair)
+  if (dragonPongTypes.size === 2) {
+    const counts = new Map<string, number>();
+    allNotations.forEach(n => counts.set(n, (counts.get(n) || 0) + 1));
+    const dragonNotations = ['dr', 'dg', 'dw'];
+    const hasDragonPair = dragonNotations.some(d =>
+      !dragonPongTypes.has(d) && (counts.get(d) || 0) >= 2
+    );
+    if (hasDragonPair) {
+      elements.push({ name: 'Small Three Dragons', faan: 5 });
+    }
+  }
+
+  // Small Three Winds (3 wind pongs + wind pair)
+  if (windPongWinds.size === 3) {
+    const counts = new Map<string, number>();
+    allNotations.forEach(n => counts.set(n, (counts.get(n) || 0) + 1));
+    const windNotations = ['we', 'ws', 'ww', 'wn'];
+    const hasWindPair = windNotations.some(w =>
+      !windPongWinds.has(w) && (counts.get(w) || 0) >= 2
+    );
+    if (hasWindPair) {
+      elements.push({ name: 'Small Three Winds', faan: 6 });
+    }
+  }
 
   // Self-Drawn
   if (input.selfDrawn) {
@@ -130,6 +222,38 @@ export function calculateFaan(input: ScoringInput): FaanResult {
 
   const total = elements.reduce((sum, e) => sum + e.faan, 0);
   return { elements, total };
+}
+
+function checkThirteenOrphans(notations: string[]): boolean {
+  if (notations.length !== 14) return false;
+  const required = ['b1','b9','c1','c9','d1','d9','we','ws','ww','wn','dr','dg','dw'];
+  const counts = new Map<string, number>();
+  notations.forEach(n => counts.set(n, (counts.get(n) || 0) + 1));
+  const hasAll = required.every(r => (counts.get(r) || 0) >= 1);
+  if (!hasAll) return false;
+  return required.some(r => (counts.get(r) || 0) >= 2);
+}
+
+function checkSevenPairs(notations: string[]): boolean {
+  if (notations.length !== 14) return false;
+  const counts = new Map<string, number>();
+  notations.forEach(n => counts.set(n, (counts.get(n) || 0) + 1));
+  const values = [...counts.values()];
+  return values.length === 7 && values.every(c => c === 2);
+}
+
+function addNonDragonScoring(elements: FaanElement[], input: ScoringInput, allTiles: Tile[], allMelds: MeldInfo[]): void {
+  // Add non-dragon scoring elements for Big Three Dragons
+  if (input.selfDrawn) elements.push({ name: 'Self-Drawn', faan: 1 });
+  if (input.melds.length === 0) elements.push({ name: 'Concealed Hand', faan: 1 });
+
+  const suitedTiles = allTiles.filter(t => t.kind === TileKind.Suited);
+  const suits = new Set(suitedTiles.map(t => (t as { suit: Suit }).suit));
+  if (suits.size === 1 && suitedTiles.length > 0) {
+    elements.push({ name: 'Half Flush', faan: 3 });
+  }
+
+  if (!input.bonusTiles.length) elements.push({ name: 'No Flowers/Seasons', faan: 1 });
 }
 
 function windToTileNotation(wind: Wind): string {
