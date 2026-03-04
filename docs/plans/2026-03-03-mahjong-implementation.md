@@ -8,22 +8,24 @@
 
 **Tech Stack:** Expo (SDK 52), Expo Router, TypeScript, Zustand, React Native Reanimated, Jest
 
+**Progress:** All 28 tasks completed. 100 tests passing across 14 suites.
+
 **Phases:**
-- Phase 1 (Tasks 1-4): Project setup + Core types + Tile system
-- Phase 2 (Tasks 5-8): Game state machine — wall, deal, turns, discard/draw
-- Phase 3 (Tasks 9-11): Calling (chi/pong/kong) + Win detection
-- Phase 4 (Tasks 12-14): Faan scoring system
-- Phase 5 (Tasks 15-17): Navigation + Home screen + Settings
-- Phase 6 (Tasks 18-22): Game board UI — hand, discards, melds, action prompts
-- Phase 7 (Tasks 23-25): AI players (Easy, Medium, Hard)
-- Phase 8 (Tasks 26-28): Full game loop — rounds, wind rotation, scoring settlement
+- Phase 1 (Tasks 1-4): Project setup + Core types + Tile system ✅
+- Phase 2 (Tasks 5-8): Game state machine — wall, deal, turns, discard/draw ✅
+- Phase 3 (Tasks 9-11): Calling (chi/pong/kong) + Win detection ✅
+- Phase 4 (Tasks 12-14): Faan scoring system ✅
+- Phase 5 (Tasks 15-17): Navigation + Home screen + Settings ✅
+- Phase 6 (Tasks 18-22): Game board UI — hand, discards, melds, action prompts ✅
+- Phase 7 (Tasks 23-25): AI players (Easy, Medium, Hard) ✅
+- Phase 8 (Tasks 26-28): Full game loop — rounds, wind rotation, scoring settlement ✅
 - Phase 9 (Tasks 29+): Online multiplayer (Supabase) — future phase
 
 ---
 
 ## Phase 1: Project Setup + Core Types
 
-### Task 1: Scaffold Expo Project
+### Task 1: Scaffold Expo Project ✅
 
 **Files:**
 - Create: `hk-mahjong/` (project root via `create-expo-app`)
@@ -118,7 +120,7 @@ git init && git add -A && git commit -m "chore: scaffold Expo project with deps 
 
 ---
 
-### Task 2: Define Tile Types and Constants
+### Task 2: Define Tile Types and Constants ✅
 
 **Files:**
 - Create: `src/engine/tiles.ts`
@@ -323,7 +325,7 @@ git commit -m "feat: define tile types and createTileSet with 144 HK mahjong til
 
 ---
 
-### Task 3: Wall Building and Shuffling
+### Task 3: Wall Building and Shuffling ✅
 
 **Files:**
 - Create: `src/engine/wall.ts`
@@ -440,7 +442,7 @@ git commit -m "feat: wall building with seeded shuffle, live/dead wall draws"
 
 ---
 
-### Task 4: Dealing Tiles to Players
+### Task 4: Dealing Tiles to Players ✅
 
 **Files:**
 - Create: `src/engine/deal.ts`
@@ -575,7 +577,7 @@ git commit -m "feat: deal tiles to 4 players, replace bonus tiles from dead wall
 
 ## Phase 2: Game State Machine
 
-### Task 5: Game State Types
+### Task 5: Game State Types ✅
 
 **Files:**
 - Create: `src/engine/gameState.ts`
@@ -651,7 +653,7 @@ git commit -m "feat: define game state, player state, and action types"
 
 ---
 
-### Task 6: Game Initialization
+### Task 6: Game Initialization ✅
 
 **Files:**
 - Create: `src/engine/game.ts`
@@ -748,7 +750,7 @@ git commit -m "feat: initGame creates starting game state with dealt hands"
 
 ---
 
-### Task 7: Discard and Draw Actions
+### Task 7: Discard and Draw Actions ✅
 
 **Files:**
 - Modify: `src/engine/game.ts`
@@ -900,7 +902,7 @@ git commit -m "feat: discard, draw, and pass actions with turn cycling"
 
 ---
 
-### Task 8: Turn Cycle Integration Test
+### Task 8: Turn Cycle Integration Test ✅
 
 **Files:**
 - Test: `__tests__/engine/turnCycle.test.ts`
@@ -957,7 +959,7 @@ git commit -m "test: integration test for full turn cycle"
 
 ## Phase 3: Calling + Win Detection
 
-### Task 9: Pong, Chow, Kong Calling
+### Task 9: Pong, Chow, Kong Calling ✅
 
 **Files:**
 - Modify: `src/engine/game.ts` (replace stubs)
@@ -1088,7 +1090,7 @@ git commit -m "feat: pong, chow, kong calling with meld creation"
 
 ---
 
-### Task 10: Win Detection — Hand Validation
+### Task 10: Win Detection — Hand Validation ✅
 
 **Files:**
 - Create: `src/engine/winDetection.ts`
@@ -1210,7 +1212,7 @@ git commit -m "feat: win detection for standard, thirteen orphans, and seven pai
 
 ---
 
-### Task 11: Wire Win Action into Game Engine
+### Task 11: Wire Win Action into Game Engine ✅
 
 **Files:**
 - Modify: `src/engine/game.ts`
@@ -1224,7 +1226,7 @@ Implement `handleWin` — validates the hand using `isWinningHand`, sets `winner
 
 ## Phase 4: Faan Scoring
 
-### Task 12: Faan Calculator — Basic Scoring Elements
+### Task 12: Faan Calculator — Basic Scoring Elements ✅
 
 **Files:**
 - Create: `src/engine/scoring.ts`
@@ -1243,7 +1245,7 @@ Scoring elements to implement:
 
 ---
 
-### Task 13: Faan Calculator — Special Hands
+### Task 13: Faan Calculator — Special Hands ✅
 
 **Files:**
 - Modify: `src/engine/scoring.ts`
@@ -1260,7 +1262,7 @@ Add limit hands:
 
 ---
 
-### Task 14: Faan-to-Points Conversion and Payment
+### Task 14: Faan-to-Points Conversion and Payment ✅
 
 **Files:**
 - Create: `src/engine/payment.ts`
@@ -1325,7 +1327,7 @@ export function calculatePayment(
 
 ## Phase 5: Navigation + Screens
 
-### Task 15: Expo Router Layout + Home Screen
+### Task 15: Expo Router Layout + Home Screen ✅
 
 **Files:**
 - Create: `app/_layout.tsx`
@@ -1338,7 +1340,7 @@ Home screen with buttons: "Play vs AI", "Settings", centered on a dark green fel
 
 ---
 
-### Task 16: Settings Screen
+### Task 16: Settings Screen ✅
 
 **Files:**
 - Create: `app/settings.tsx`
@@ -1350,7 +1352,7 @@ Zustand store for settings: difficulty (easy/medium/hard), minFaan (1-5), soundE
 
 ---
 
-### Task 17: Game Store (Zustand)
+### Task 17: Game Store (Zustand) ✅
 
 **Files:**
 - Create: `src/store/gameStore.ts`
@@ -1371,7 +1373,7 @@ type GameStore = {
 
 ## Phase 6: Game Board UI
 
-### Task 18: Tile Component
+### Task 18: Tile Component ✅
 
 **Files:**
 - Create: `src/components/Tile.tsx`
@@ -1382,7 +1384,7 @@ Renders a single tile — shows face (suit symbol + rank) for player's tiles, sh
 
 ---
 
-### Task 19: Player Hand Component
+### Task 19: Player Hand Component ✅
 
 **Files:**
 - Create: `src/components/PlayerHand.tsx`
@@ -1393,7 +1395,7 @@ Horizontal scrollable row of Tile components for the local player's hand. Select
 
 ---
 
-### Task 20: Game Board Screen — Layout
+### Task 20: Game Board Screen — Layout ✅
 
 **Files:**
 - Create: `app/game.tsx`
@@ -1413,7 +1415,7 @@ Top-down layout:
 
 ---
 
-### Task 21: Action Prompt Overlay
+### Task 21: Action Prompt Overlay ✅
 
 **Files:**
 - Create: `src/components/ActionPrompt.tsx`
@@ -1424,7 +1426,7 @@ When in CallWindow phase and local player can act, shows overlay with buttons: C
 
 ---
 
-### Task 22: Wire Game Screen to Store + Engine
+### Task 22: Wire Game Screen to Store + Engine ✅
 
 **Files:**
 - Modify: `app/game.tsx`
@@ -1438,7 +1440,7 @@ Connect GameBoard to Zustand store. On "Play vs AI" tap from home → navigate t
 
 ## Phase 7: AI Players
 
-### Task 23: AI Player Interface + Easy AI
+### Task 23: AI Player Interface + Easy AI ✅
 
 **Files:**
 - Create: `src/ai/types.ts`
@@ -1453,7 +1455,7 @@ Shanten calculator (distance to tenpai). Easy AI: calculates shanten, picks a ra
 
 ---
 
-### Task 24: Medium + Hard AI
+### Task 24: Medium + Hard AI ✅
 
 **Files:**
 - Create: `src/ai/mediumAI.ts`
@@ -1467,7 +1469,7 @@ Hard: tracks all discards, models opponent hands, defensive safe-tile logic.
 
 ---
 
-### Task 25: AI Turn Loop Integration
+### Task 25: AI Turn Loop Integration ✅
 
 **Files:**
 - Modify: `src/store/gameStore.ts`
@@ -1480,7 +1482,7 @@ After each state transition, check if the next active player is AI. If so, sched
 
 ## Phase 8: Full Game Loop
 
-### Task 26: Round + Wind Rotation
+### Task 26: Round + Wind Rotation ✅
 
 **Files:**
 - Modify: `src/engine/game.ts`
@@ -1493,7 +1495,7 @@ Track round state: current hand number, dealer rotation. After a hand finishes: 
 
 ---
 
-### Task 27: End-of-Hand Scoring Screen
+### Task 27: End-of-Hand Scoring Screen ✅
 
 **Files:**
 - Create: `src/components/ScoringOverlay.tsx`
@@ -1504,7 +1506,7 @@ Shows winning hand, faan breakdown (list of scoring elements), total faan, point
 
 ---
 
-### Task 28: Game Over Screen
+### Task 28: Game Over Screen ✅
 
 **Files:**
 - Create: `app/results.tsx`
