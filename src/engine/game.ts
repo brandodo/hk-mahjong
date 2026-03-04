@@ -2,6 +2,7 @@ import { type GameState, GamePhase, type PlayerState, type GameAction, MeldType 
 import { type Tile, Wind, tilesMatch, tileToString } from './tiles';
 import { buildWall, drawFromLive, drawFromDead } from './wall';
 import { dealTiles } from './deal';
+import { isWinningHandFromTiles } from './winDetection';
 
 export type GameOptions = {
   seed?: number;
@@ -337,5 +338,42 @@ function handleAddKong(state: GameState, tileId: string): GameState {
   };
 }
 
-// Stub — implemented in Task 11
-function handleWin(state: GameState): GameState { return state; }
+function handleWin(state: GameState): GameState {
+  // Self-draw win: active player has 14 tiles in Discarding phase
+  if (state.phase === GamePhase.Discarding) {
+    const player = state.players[state.activePlayer];
+    if (isWinningHandFromTiles(player.hand, player.melds)) {
+      return {
+        ...state,
+        phase: GamePhase.Finished,
+        winner: state.activePlayer,
+        winningTile: state.currentDraw,
+        selfDrawn: true,
+      };
+    }
+    return state; // not a winning hand
+  }
+
+  // Discard win: during CallWindow, a player claims the discard to complete their hand
+  if (state.phase === GamePhase.CallWindow && state.lastDiscard) {
+    const discardedTile = state.lastDiscard.tile;
+    const discarder = state.lastDiscard.player;
+
+    // Check each player (not the discarder) if adding the discard completes their hand
+    for (let p = 0; p < 4; p++) {
+      if (p === discarder) continue;
+      const handWithDiscard = [...state.players[p].hand, discardedTile];
+      if (isWinningHandFromTiles(handWithDiscard, state.players[p].melds)) {
+        return {
+          ...state,
+          phase: GamePhase.Finished,
+          winner: p,
+          winningTile: discardedTile,
+          selfDrawn: false,
+        };
+      }
+    }
+  }
+
+  return state;
+}
