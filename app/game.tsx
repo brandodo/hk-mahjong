@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { useGameStore } from '../src/store/gameStore';
+import { type GameAction } from '../src/engine/gameState';
 import GameBoard from '../src/components/GameBoard';
+import ActionPrompt from '../src/components/ActionPrompt';
 
 export default function GameScreen() {
   const { state, startGame, dispatch } = useGameStore();
@@ -25,10 +27,22 @@ export default function GameScreen() {
     dispatch({ type: 'discard', tileId });
   };
 
-  return <GameBoard state={state} onDiscard={handleDiscard} />;
+  const handleAction = (action: GameAction) => {
+    dispatch(action);
+  };
+
+  return (
+    <View style={styles.container}>
+      <GameBoard state={state} onDiscard={handleDiscard} />
+      <ActionPrompt state={state} onAction={handleAction} />
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
   loading: {
     flex: 1,
     justifyContent: 'center',
