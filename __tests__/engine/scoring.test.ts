@@ -185,6 +185,83 @@ describe('Faan Calculator — Special Hands', () => {
     expect(result.elements.find(e => e.name === 'Small Three Dragons')?.faan).toBe(5);
   });
 
+  test('Small Three Dragons suppresses individual Dragon Pong elements', () => {
+    const result = calculateFaan({
+      concealedTiles: tiles(['dr','dr','dr','dg','dg','dg','dw','dw','b1','b2','b3','c1','c2','c3']),
+      melds: [],
+      bonusTiles: [],
+      seatWind: Wind.South,
+      prevailingWind: Wind.East,
+      selfDrawn: false,
+    });
+    // The two dragon pongs must NOT also score 1 faan each on top of the 5
+    expect(result.elements.some(e => e.name === 'Dragon Pong')).toBe(false);
+    // Small Three Dragons 5 + Concealed Hand 1 + No Flowers/Seasons 1 = 7
+    expect(result.total).toBe(7);
+  });
+
+  test('Small Four Winds = 6 faan (3 wind pongs + wind pair), correctly named', () => {
+    // we we we + ws ws ws + ww ww ww + wn wn (pair) + b1b2b3
+    const result = calculateFaan({
+      concealedTiles: tiles(['we','we','we','ws','ws','ws','ww','ww','ww','wn','wn','b1','b2','b3']),
+      melds: [],
+      bonusTiles: [],
+      seatWind: Wind.South,
+      prevailingWind: Wind.East,
+      selfDrawn: false,
+    });
+    expect(result.elements.some(e => e.name === 'Small Four Winds')).toBe(true);
+    expect(result.elements.find(e => e.name === 'Small Four Winds')?.faan).toBe(6);
+    expect(result.elements.some(e => e.name === 'Small Three Winds')).toBe(false);
+  });
+
+  test('Concealed Hand survives a concealed kong', () => {
+    const result = calculateFaan({
+      concealedTiles: tiles(['b1','b2','b3','b4','b5','b6','b7','b8','b9','c1','c1']),
+      melds: [meld(MeldType.ConcealedKong, ['c2','c2','c2','c2'])],
+      bonusTiles: [],
+      seatWind: Wind.South,
+      prevailingWind: Wind.East,
+      selfDrawn: false,
+    });
+    expect(result.elements.some(e => e.name === 'Concealed Hand')).toBe(true);
+  });
+
+  test('Concealed Hand lost with an exposed meld', () => {
+    const result = calculateFaan({
+      concealedTiles: tiles(['b1','b2','b3','b4','b5','b6','b7','b8','b9','c1','c1']),
+      melds: [meld(MeldType.Pong, ['c2','c2','c2'], 1)],
+      bonusTiles: [],
+      seatWind: Wind.South,
+      prevailingWind: Wind.East,
+      selfDrawn: false,
+    });
+    expect(result.elements.some(e => e.name === 'Concealed Hand')).toBe(false);
+  });
+
+  test('win-context flags each add 1 faan', () => {
+    const base = {
+      concealedTiles: tiles(['b1','b2','b3','b4','b5','b6','b7','b8','b9','c1','c1','c1','c2','c2']),
+      melds: [],
+      bonusTiles: [],
+      seatWind: Wind.South,
+      prevailingWind: Wind.East,
+      selfDrawn: true,
+    };
+    const withFlags = calculateFaan({
+      ...base,
+      winByKongReplacement: true,
+      winByLastTile: true,
+      robbedKong: true,
+    });
+    expect(withFlags.elements.find(e => e.name === 'Kong Replacement Win')?.faan).toBe(1);
+    expect(withFlags.elements.find(e => e.name === 'Last Tile Win')?.faan).toBe(1);
+    expect(withFlags.elements.find(e => e.name === 'Robbing the Kong')?.faan).toBe(1);
+
+    const without = calculateFaan(base);
+    expect(withFlags.total).toBe(without.total + 3);
+  });
+
   test('Big Three Dragons = 8 faan (3 dragon pongs)', () => {
     // dr dr dr + dg dg dg + dw dw dw + b1b2b3 + c1c1
     const result = calculateFaan({

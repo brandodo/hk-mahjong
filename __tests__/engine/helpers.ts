@@ -66,10 +66,12 @@ export function createTestState(opts: {
     seatWinds: [Wind.East, Wind.South, Wind.West, Wind.North],
     dealerIndex: 0,
     turnNumber: 0,
+    discardSeq: 0,
     lastDiscard: null,
     currentDraw: null,
     winner: null,
     winningTile: null,
     selfDrawn: false,
+    minFaan: 3,
   };
 }

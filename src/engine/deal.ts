@@ -7,14 +7,15 @@ export type DealtHands = {
   wall: Wall;
 };
 
-export function dealTiles(initialWall: Wall): DealtHands {
+export function dealTiles(initialWall: Wall, dealerIndex: number = 0): DealtHands {
   let wall = initialWall;
   const hands: [Tile[], Tile[], Tile[], Tile[]] = [[], [], [], []];
   const bonusTiles: [Tile[], Tile[], Tile[], Tile[]] = [[], [], [], []];
 
-  // Deal 4 tiles at a time, 3 rounds = 12 each
+  // Deal 4 tiles at a time, 3 rounds = 12 each, starting from dealer
   for (let round = 0; round < 3; round++) {
-    for (let player = 0; player < 4; player++) {
+    for (let offset = 0; offset < 4; offset++) {
+      const player = (dealerIndex + offset) % 4;
       for (let i = 0; i < 4; i++) {
         const draw = drawFromLive(wall);
         if (!draw) throw new Error('Wall exhausted during deal');
@@ -24,16 +25,15 @@ export function dealTiles(initialWall: Wall): DealtHands {
     }
   }
 
-  // East gets 2 more, others get 1 more
-  // East's 13th and 14th
+  // Dealer gets 2 more, others get 1 more
   for (let i = 0; i < 2; i++) {
     const draw = drawFromLive(wall);
     if (!draw) throw new Error('Wall exhausted during deal');
-    hands[0].push(draw.tile);
+    hands[dealerIndex].push(draw.tile);
     wall = draw.wall;
   }
-  // South, West, North get 1 each
-  for (let player = 1; player < 4; player++) {
+  for (let offset = 1; offset < 4; offset++) {
+    const player = (dealerIndex + offset) % 4;
     const draw = drawFromLive(wall);
     if (!draw) throw new Error('Wall exhausted during deal');
     hands[player].push(draw.tile);

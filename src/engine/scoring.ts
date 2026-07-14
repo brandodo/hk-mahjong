@@ -1,5 +1,6 @@
 import { type Tile, Wind, TileKind, Suit, Dragon, BonusType, tileToString } from './tiles';
-import { MeldType } from './gameState';
+import { MeldType, type GameState } from './gameState';
+import { faanToPoints } from './payment';
 
 export type FaanElement = {
   name: string;
@@ -18,6 +19,9 @@ export type ScoringInput = {
   seatWind: Wind;
   prevailingWind: Wind;
   selfDrawn: boolean;
+  winByKongReplacement?: boolean; // 嶺上開花 — won on a kong replacement tile
+  winByLastTile?: boolean;        // 海底撈月 — won on the last live-wall tile / last discard
+  robbedKong?: boolean;           // 搶槓 — won by robbing an added kong
 };
 
 export function calculateFaan(input: ScoringInput): FaanResult {
@@ -92,6 +96,7 @@ export function calculateFaan(input: ScoringInput): FaanResult {
   }
 
   // Small Three Dragons (2 dragon pongs + dragon pair)
+  let hasSmallThreeDragons = false;
   if (dragonPongTypes.size === 2) {
     const counts = new Map<string, number>();
     allNotations.forEach(n => counts.set(n, (counts.get(n) || 0) + 1));
@@ -100,11 +105,12 @@ export function calculateFaan(input: ScoringInput): FaanResult {
       !dragonPongTypes.has(d) && (counts.get(d) || 0) >= 2
     );
     if (hasDragonPair) {
+      hasSmallThreeDragons = true;
       elements.push({ name: 'Small Three Dragons', faan: 5 });
     }
   }
 
-  // Small Three Winds (3 wind pongs + wind pair)
+  // Small Four Winds (小四喜: 3 wind pongs + wind pair)
   if (windPongWinds.size === 3) {
     const counts = new Map<string, number>();
     allNotations.forEach(n => counts.set(n, (counts.get(n) || 0) + 1));
@@ -113,7 +119,7 @@ export function calculateFaan(input: ScoringInput): FaanResult {
       !windPongWinds.has(w) && (counts.get(w) || 0) >= 2
     );
     if (hasWindPair) {
-      elements.push({ name: 'Small Three Winds', faan: 6 });
+      elements.push({ name: 'Small Four Winds', faan: 6 });
     }
   }
 
@@ -122,11 +128,22 @@ export function calculateFaan(input: ScoringInput): FaanResult {
     elements.push({ name: 'Self-Drawn', faan: 1 });
   }
 
-  // Concealed Hand (no exposed melds, excluding concealed kongs)
+  // Win-context bonuses
+  if (input.winByKongReplacement) {
+    elements.push({ name: 'Kong Replacement Win', faan: 1 }); // 嶺上開花
+  }
+  if (input.winByLastTile) {
+    elements.push({ name: 'Last Tile Win', faan: 1 }); // 海底撈月
+  }
+  if (input.robbedKong) {
+    elements.push({ name: 'Robbing the Kong', faan: 1 }); // 搶槓
+  }
+
+  // Concealed Hand (no exposed melds; concealed kongs don't break concealment)
   const hasExposedMelds = input.melds.some(
     m => m.type !== MeldType.ConcealedKong && m.fromPlayer != null
   );
-  if (!hasExposedMelds && input.melds.length === 0) {
+  if (!hasExposedMelds) {
     elements.push({ name: 'Concealed Hand', faan: 1 });
   }
 
@@ -144,13 +161,15 @@ export function calculateFaan(input: ScoringInput): FaanResult {
     }
   }
 
-  // Dragon Pongs
-  const dragonPongs = allMelds.filter(m =>
-    (m.type === 'pong' || m.type === 'kong' || m.type === 'concealed_kong') &&
-    m.tiles[0].kind === TileKind.Dragon
-  );
-  for (const dp of dragonPongs) {
-    elements.push({ name: 'Dragon Pong', faan: 1 });
+  // Dragon Pongs (suppressed when Small Three Dragons is awarded — 5 faan total)
+  if (!hasSmallThreeDragons) {
+    const dragonPongs = allMelds.filter(m =>
+      (m.type === 'pong' || m.type === 'kong' || m.type === 'concealed_kong') &&
+      m.tiles[0].kind === TileKind.Dragon
+    );
+    for (const dp of dragonPongs) {
+      elements.push({ name: 'Dragon Pong', faan: 1 });
+    }
   }
 
   // Seat Wind Pong
@@ -224,6 +243,29 @@ export function calculateFaan(input: ScoringInput): FaanResult {
   return { elements, total };
 }
 
+/**
+ * Score the winner of a Finished game state.
+ * Assembles the correct ScoringInput from the state (winner's full 14-tile hand,
+ * melds, bonus tiles, winds, self-drawn and win-context flags) and includes the
+ * point value via faanToPoints. Returns null if the game has no winner.
+ */
+export function scoreWinner(state: GameState): (FaanResult & { points: number }) | null {
+  if (state.winner == null) return null;
+  const winner = state.players[state.winner];
+  const result = calculateFaan({
+    concealedTiles: winner.hand,
+    melds: winner.melds,
+    bonusTiles: winner.bonusTiles,
+    seatWind: state.seatWinds[state.winner],
+    prevailingWind: state.prevailingWind,
+    selfDrawn: state.selfDrawn,
+    winByKongReplacement: state.winContext?.kongReplacement ?? false,
+    winByLastTile: state.winContext?.lastTile ?? false,
+    robbedKong: state.winContext?.robbedKong ?? false,
+  });
+  return { ...result, points: faanToPoints(result.total) };
+}
+
 function checkThirteenOrphans(notations: string[]): boolean {
   if (notations.length !== 14) return false;
   const required = ['b1','b9','c1','c9','d1','d9','we','ws','ww','wn','dr','dg','dw'];
@@ -245,7 +287,13 @@ function checkSevenPairs(notations: string[]): boolean {
 function addNonDragonScoring(elements: FaanElement[], input: ScoringInput, allTiles: Tile[], allMelds: MeldInfo[]): void {
   // Add non-dragon scoring elements for Big Three Dragons
   if (input.selfDrawn) elements.push({ name: 'Self-Drawn', faan: 1 });
-  if (input.melds.length === 0) elements.push({ name: 'Concealed Hand', faan: 1 });
+  if (input.winByKongReplacement) elements.push({ name: 'Kong Replacement Win', faan: 1 });
+  if (input.winByLastTile) elements.push({ name: 'Last Tile Win', faan: 1 });
+  if (input.robbedKong) elements.push({ name: 'Robbing the Kong', faan: 1 });
+  const hasExposedMelds = input.melds.some(
+    m => m.type !== MeldType.ConcealedKong && m.fromPlayer != null
+  );
+  if (!hasExposedMelds) elements.push({ name: 'Concealed Hand', faan: 1 });
 
   const suitedTiles = allTiles.filter(t => t.kind === TileKind.Suited);
   const suits = new Set(suitedTiles.map(t => (t as { suit: Suit }).suit));

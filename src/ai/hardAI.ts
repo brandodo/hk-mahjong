@@ -2,7 +2,7 @@ import { type AIPlayer } from './types';
 import { type GameState, type GameAction, GamePhase } from '../engine/gameState';
 import { type Tile, tilesMatch, tileToString, TileKind } from '../engine/tiles';
 import { calculateShanten, rankTilesForDiscard } from './shanten';
-import { isWinningHandFromTiles } from '../engine/winDetection';
+import { meetsWinRequirement } from '../engine/winCheck';
 
 /**
  * Hard AI:
@@ -23,8 +23,12 @@ export const hardAI: AIPlayer = {
     // Discarding phase
     if (state.phase === GamePhase.Discarding && state.activePlayer === playerIndex) {
       // Check for win
-      if (isWinningHandFromTiles(player.hand, player.melds)) {
-        return { type: 'win' };
+      const selfDrawContext = {
+        kongReplacement: !!state.lastDrawFromDeadWall,
+        lastTile: state.wall.live.length === 0,
+      };
+      if (meetsWinRequirement(player.hand, player.melds, player.bonusTiles, state, playerIndex, true, selfDrawContext)) {
+        return { type: 'win', player: playerIndex };
       }
 
       // Check for concealed kong (keep hand concealed for scoring bonus if close to win)
@@ -84,10 +88,17 @@ export const hardAI: AIPlayer = {
       const discard = state.lastDiscard.tile;
 
       // Check win first
+      const callContext = {
+        robbedKong: !!state.lastDiscard.isKongRob,
+        lastTile: state.wall.live.length === 0,
+      };
       const handWithDiscard = [...player.hand, discard];
-      if (isWinningHandFromTiles(handWithDiscard, player.melds)) {
-        return { type: 'win' };
+      if (meetsWinRequirement(handWithDiscard, player.melds, player.bonusTiles, state, playerIndex, false, callContext)) {
+        return { type: 'win', player: playerIndex };
       }
+
+      // Rob-the-kong window: only win or pass
+      if (state.lastDiscard.isKongRob) return { type: 'pass' };
 
       const currentShanten = calculateShanten(player.hand, player.melds.length);
 
@@ -165,8 +176,8 @@ function computeSafetyScores(state: GameState, playerIndex: number): Map<string,
   // Count all visible tiles (discards + melds)
   const visibleCounts = new Map<string, number>();
   for (let i = 0; i < 4; i++) {
-    for (const tile of state.players[i].discards) {
-      const str = tileToString(tile);
+    for (const d of state.players[i].discards) {
+      const str = tileToString(d.tile);
       visibleCounts.set(str, (visibleCounts.get(str) || 0) + 1);
     }
     for (const meld of state.players[i].melds) {
@@ -197,7 +208,7 @@ function computeSafetyScores(state: GameState, playerIndex: number): Map<string,
     // Tiles that opponents have discarded are safer
     for (let i = 0; i < 4; i++) {
       if (i === playerIndex) continue;
-      if (state.players[i].discards.some(d => tileToString(d) === str)) {
+      if (state.players[i].discards.some(d => tileToString(d.tile) === str)) {
         safety += 0.2;
       }
     }

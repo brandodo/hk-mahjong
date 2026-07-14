@@ -36,7 +36,7 @@ describe('applyAction — discard', () => {
     const next = applyAction(state, { type: 'discard', tileId: tileToDiscard.id });
     expect(next.players[0].hand).toHaveLength(13);
     expect(next.players[0].discards).toHaveLength(1);
-    expect(next.players[0].discards[0].id).toBe(tileToDiscard.id);
+    expect(next.players[0].discards[0].tile.id).toBe(tileToDiscard.id);
   });
 
   test('after discard, enters CallWindow phase', () => {
@@ -86,11 +86,11 @@ describe('applyAction — win', () => {
   });
 
   test('discard win: player claims discard to complete winning hand', () => {
-    // Player 1 needs b9 to complete: b1b2b3 b4b5b6 b7b8[b9] c1c1c1 c2c2
+    // Player 1 needs b9 to complete: b1b2b3 b4b5b6 b7b8[b9] drdrdr b5b5 (half flush + dragon pong)
     const state = createTestState({
       hands: [
         ['b9','d1','d2','d3','d4','d5','d6','d7','d8','d9','we','ws','ww','wn'],
-        ['b1','b2','b3','b4','b5','b6','b7','b8','c1','c1','c1','c2','c2'],
+        ['b1','b2','b3','b4','b5','b6','b7','b8','dr','dr','dr','b5','b5'],
         ['d1','d2','d3','d4','d5','d6','d7','d8','d9','we','ws','ww','wn'],
         ['d1','d2','d3','d4','d5','d6','d7','d8','d9','we','ws','ww','wn'],
       ],
@@ -106,6 +106,81 @@ describe('applyAction — win', () => {
     expect(afterWin.winner).toBe(1);
     expect(afterWin.selfDrawn).toBe(false);
     expect(afterWin.winningTile).not.toBeNull();
+  });
+
+  test('discard win: winning tile is added to the winner hand (regression)', () => {
+    const state = createTestState({
+      hands: [
+        ['b9','d1','d2','d3','d4','d5','d6','d7','d8','d9','we','ws','ww','wn'],
+        ['b1','b2','b3','b4','b5','b6','b7','b8','dr','dr','dr','b5','b5'],
+        ['d1','d2','d3','d4','d5','d6','d7','d8','d9','we','ws','ww','wn'],
+        ['d1','d2','d3','d4','d5','d6','d7','d8','d9','we','ws','ww','wn'],
+      ],
+    });
+
+    const discardedTile = state.players[0].hand[0]; // b9
+    const afterDiscard = applyAction(state, { type: 'discard', tileId: discardedTile.id });
+    const afterWin = applyAction(afterDiscard, { type: 'win' });
+
+    expect(afterWin.winner).toBe(1);
+    // The claimed discard must be in the winner's hand (full 14-tile hand)
+    expect(afterWin.players[1].hand).toHaveLength(14);
+    expect(afterWin.players[1].hand.some(t => t.id === discardedTile.id)).toBe(true);
+    // And removed from the discarder's discard pile
+    expect(afterWin.players[0].discards.some(d => d.tile.id === discardedTile.id)).toBe(false);
+  });
+
+  test('win with player specified awards only that seat', () => {
+    // Both seat 1 and seat 3 could win on b9; a claim from seat 3 must award seat 3
+    const state = createTestState({
+      hands: [
+        ['b9','d1','d2','d3','d4','d5','d6','d7','d8','d9','we','ws','ww','wn'],
+        ['b1','b2','b3','b4','b5','b6','b7','b8','dr','dr','dr','b5','b5'],
+        ['d1','d2','d3','d4','d5','d6','d7','d8','d9','we','ws','ww','wn'],
+        ['b1','b2','b3','b4','b5','b6','b7','b8','dg','dg','dg','b5','b5'],
+      ],
+    });
+
+    const afterDiscard = applyAction(state, { type: 'discard', tileId: state.players[0].hand[0].id });
+    const afterWin = applyAction(afterDiscard, { type: 'win', player: 3 });
+    expect(afterWin.phase).toBe(GamePhase.Finished);
+    expect(afterWin.winner).toBe(3);
+  });
+
+  test('win with player specified is rejected if that seat cannot win', () => {
+    const state = createTestState({
+      hands: [
+        ['b9','d1','d2','d3','d4','d5','d6','d7','d8','d9','we','ws','ww','wn'],
+        ['b1','b2','b3','b4','b5','b6','b7','b8','dr','dr','dr','b5','b5'],
+        ['d1','d2','d3','d4','d5','d6','d7','d8','d9','we','ws','ww','wn'],
+        ['d1','d2','d3','d4','d5','d6','d7','d8','d9','we','ws','ww','wn'],
+      ],
+    });
+
+    const afterDiscard = applyAction(state, { type: 'discard', tileId: state.players[0].hand[0].id });
+    // Seat 2 cannot win on b9 — claim must not award anyone (not even seat 1)
+    const afterWin = applyAction(afterDiscard, { type: 'win', player: 2 });
+    expect(afterWin.phase).toBe(GamePhase.CallWindow);
+    expect(afterWin.winner).toBeNull();
+  });
+
+  test('win without player scans in turn order from discarder (closest wins)', () => {
+    // Discarder is seat 1; seats 2 and 0 can both win on b9.
+    // Turn order from seat 1 is 2 -> 3 -> 0, so seat 2 must win, not seat 0.
+    const state = createTestState({
+      hands: [
+        ['b1','b2','b3','b4','b5','b6','b7','b8','dg','dg','dg','b5','b5'],
+        ['b9','d1','d2','d3','d4','d5','d6','d7','d8','d9','we','ws','ww','wn'],
+        ['b1','b2','b3','b4','b5','b6','b7','b8','dr','dr','dr','b5','b5'],
+        ['d1','d2','d3','d4','d5','d6','d7','d8','d9','we','ws','ww','wn'],
+      ],
+      activePlayer: 1,
+    });
+
+    const afterDiscard = applyAction(state, { type: 'discard', tileId: state.players[1].hand[0].id });
+    const afterWin = applyAction(afterDiscard, { type: 'win' });
+    expect(afterWin.phase).toBe(GamePhase.Finished);
+    expect(afterWin.winner).toBe(2);
   });
 
   test('cannot win with non-winning hand', () => {

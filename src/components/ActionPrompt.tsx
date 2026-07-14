@@ -1,7 +1,8 @@
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { GamePhase, type GameState } from '../engine/gameState';
-import { type Tile, tilesMatch, tileToString, TileKind } from '../engine/tiles';
-import { isWinningHandFromTiles } from '../engine/winDetection';
+import { type Tile as TileType, tilesMatch, tileToString, TileKind } from '../engine/tiles';
+import { meetsWinRequirement } from '../engine/winCheck';
+import Tile from './Tile';
 
 type ActionPromptProps = {
   state: GameState;
@@ -12,8 +13,11 @@ type AvailableAction = {
   label: string;
   action: any;
   color: string;
+  /** Tile face shown on the button (disambiguates multiple kong choices). */
+  tile?: TileType;
 };
 
+/** Returns non-call-window actions (draw, discard-phase kong/win). Call window is handled by CallOverlay. */
 function getAvailableActions(state: GameState): AvailableAction[] {
   const actions: AvailableAction[] = [];
   const localPlayer = state.players[0];
@@ -32,7 +36,8 @@ function getAvailableActions(state: GameState): AvailableAction[] {
           actions.push({
             label: 'Kong',
             action: { type: 'concealed_kong', tileId: tile.id },
-            color: '#9C27B0',
+            color: '#7B1FA2',
+            tile,
           });
         }
       }
@@ -46,114 +51,83 @@ function getAvailableActions(state: GameState): AvailableAction[] {
           actions.push({
             label: 'Add Kong',
             action: { type: 'add_kong', tileId: matchTile.id },
-            color: '#9C27B0',
+            color: '#7B1FA2',
+            tile: matchTile,
           });
         }
       }
     }
 
     // Check for self-draw win
-    if (isWinningHandFromTiles(localPlayer.hand, localPlayer.melds)) {
+    if (meetsWinRequirement(localPlayer.hand, localPlayer.melds, localPlayer.bonusTiles, state, 0, true)) {
       actions.push({
         label: 'Win!',
         action: { type: 'win' },
-        color: '#F44336',
+        color: '#C62828',
       });
     }
 
     return actions;
   }
 
-  if (state.phase === GamePhase.CallWindow && state.lastDiscard && state.lastDiscard.player !== 0) {
-    const discard = state.lastDiscard.tile;
-    const hand = localPlayer.hand;
+  // Drawing is now automatic for the human player
 
-    // Check pong
-    const matchCount = hand.filter(t => tilesMatch(t, discard)).length;
-    if (matchCount >= 2) {
-      actions.push({
-        label: 'Pong',
-        action: { type: 'pong' },
-        color: '#FF9800',
-      });
+  return actions;
+}
+
+/** Returns the set of tile IDs in the player's hand that are relevant to available calls */
+export function getCallHighlightIds(state: GameState): Set<string> {
+  const ids = new Set<string>();
+  if (state.phase !== GamePhase.CallWindow || !state.lastDiscard || state.lastDiscard.player === 0) {
+    return ids;
+  }
+
+  const discard = state.lastDiscard.tile;
+  const hand = state.players[0].hand;
+
+  // Tiles matching the discard (for pong/kong)
+  for (const t of hand) {
+    if (tilesMatch(t, discard)) {
+      ids.add(t.id);
     }
+  }
 
-    // Check kong
-    if (matchCount >= 3) {
-      actions.push({
-        label: 'Kong',
-        action: { type: 'kong' },
-        color: '#9C27B0',
-      });
-    }
+  // Tiles forming chow sequences with the discard
+  const nextPlayer = (state.lastDiscard.player + 1) % 4;
+  if (nextPlayer === 0 && discard.kind === TileKind.Suited) {
+    const discardStr = tileToString(discard);
+    const suit = discardStr[0];
+    const rank = Number(discardStr.slice(1));
+    const handStrs = hand.map(t => tileToString(t));
 
-    // Check chow (only if we're next in turn)
-    const nextPlayer = (state.lastDiscard.player + 1) % 4;
-    if (nextPlayer === 0 && discard.kind === TileKind.Suited) {
-      const discardStr = tileToString(discard);
-      const suit = discardStr[0];
-      const rank = Number(discardStr.slice(1));
-      const handStrs = hand.map(t => tileToString(t));
+    const sequences: [number, number][] = [
+      [rank - 2, rank - 1],
+      [rank - 1, rank + 1],
+      [rank + 1, rank + 2],
+    ];
 
-      // Check all possible sequences containing the discard
-      const sequences: [number, number][] = [
-        [rank - 2, rank - 1],
-        [rank - 1, rank + 1],
-        [rank + 1, rank + 2],
-      ];
-
-      for (const [r1, r2] of sequences) {
-        if (r1 >= 1 && r1 <= 9 && r2 >= 1 && r2 <= 9) {
-          const s1 = `${suit}${r1}`;
-          const s2 = `${suit}${r2}`;
-          const idx1 = handStrs.indexOf(s1);
-          const idx2 = handStrs.indexOf(s2);
-          if (idx1 !== -1 && idx2 !== -1 && idx1 !== idx2) {
-            actions.push({
-              label: 'Chow',
-              action: { type: 'chow', tiles: [hand[idx1].id, hand[idx2].id] },
-              color: '#2196F3',
-            });
-            break; // One chow option is enough for the prompt
-          }
+    for (const [r1, r2] of sequences) {
+      if (r1 >= 1 && r1 <= 9 && r2 >= 1 && r2 <= 9) {
+        const s1 = `${suit}${r1}`;
+        const s2 = `${suit}${r2}`;
+        const idx1 = handStrs.indexOf(s1);
+        const idx2 = handStrs.indexOf(s2);
+        if (idx1 !== -1 && idx2 !== -1 && idx1 !== idx2) {
+          ids.add(hand[idx1].id);
+          ids.add(hand[idx2].id);
         }
       }
     }
-
-    // Check discard win
-    const handWithDiscard = [...hand, discard];
-    if (isWinningHandFromTiles(handWithDiscard, localPlayer.melds)) {
-      actions.push({
-        label: 'Win!',
-        action: { type: 'win' },
-        color: '#F44336',
-      });
-    }
-
-    // Always show pass
-    actions.push({
-      label: 'Pass',
-      action: { type: 'pass' },
-      color: '#607D8B',
-    });
   }
 
-  if (state.phase === GamePhase.Drawing && state.activePlayer === 0) {
-    actions.push({
-      label: 'Draw',
-      action: { type: 'draw' },
-      color: '#4CAF50',
-    });
-  }
-
-  return actions;
+  return ids;
 }
 
 export default function ActionPrompt({ state, onAction }: ActionPromptProps) {
   const actions = getAvailableActions(state);
 
   if (actions.length === 0) {
-    if (state.phase === GamePhase.Discarding && state.activePlayer === 0) {
+    if (state.phase === GamePhase.Discarding && state.activePlayer === 0 && state.turnNumber <= 1) {
       return (
         <View style={styles.container}>
           <Text style={styles.hint}>Tap a tile to select, tap again to discard</Text>
@@ -169,10 +143,17 @@ export default function ActionPrompt({ state, onAction }: ActionPromptProps) {
         {actions.map((a, i) => (
           <Pressable
             key={i}
-            style={[styles.button, { backgroundColor: a.color }]}
+            style={({ pressed }) => [
+              styles.button,
+              { backgroundColor: a.color },
+              pressed && styles.buttonPressed,
+            ]}
             onPress={() => onAction(a.action)}
           >
-            <Text style={styles.buttonText}>{a.label}</Text>
+            <View style={styles.buttonContent}>
+              {a.tile && <Tile tile={a.tile} faceUp size="tiny" />}
+              <Text style={styles.buttonText}>{a.label}</Text>
+            </View>
           </Pressable>
         ))}
       </View>
@@ -182,37 +163,63 @@ export default function ActionPrompt({ state, onAction }: ActionPromptProps) {
 
 const styles = StyleSheet.create({
   container: {
-    position: 'absolute',
-    bottom: 80,
-    left: 0,
-    right: 0,
     alignItems: 'center',
     paddingHorizontal: 16,
+    paddingVertical: 4,
   },
   buttonRow: {
     flexDirection: 'row',
     gap: 10,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: 'rgba(0, 0, 0, 0.75)',
     padding: 12,
-    borderRadius: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 215, 0, 0.15)',
   },
   button: {
     paddingVertical: 10,
-    paddingHorizontal: 20,
-    borderRadius: 8,
-    minWidth: 60,
+    paddingHorizontal: 22,
+    borderRadius: 10,
+    minWidth: 64,
     alignItems: 'center',
+    borderWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.2)',
+    borderLeftColor: 'rgba(255, 255, 255, 0.1)',
+    borderBottomColor: 'rgba(0, 0, 0, 0.3)',
+    borderRightColor: 'rgba(0, 0, 0, 0.2)',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.4,
+    shadowRadius: 3,
+    elevation: 4,
+  },
+  buttonPressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.96 }],
+  },
+  buttonContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   buttonText: {
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: 'bold',
+    letterSpacing: 0.5,
+    textShadowColor: 'rgba(0, 0, 0, 0.4)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 2,
   },
   hint: {
-    color: '#C4A962',
+    color: '#D4AF37',
     fontSize: 14,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    padding: 8,
-    borderRadius: 8,
+    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(212, 175, 55, 0.2)',
+    overflow: 'hidden',
   },
 });

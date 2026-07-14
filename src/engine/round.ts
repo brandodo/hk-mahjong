@@ -1,12 +1,16 @@
 import { Wind } from './tiles';
-import { type GameState, GamePhase } from './gameState';
-import { initGame, type GameOptions } from './game';
+import { type GameState } from './gameState';
+import { initGame } from './game';
 
 /**
  * Tracks state across multiple hands in a game.
- * A full HK Mahjong game = 4 wind rounds, each with at least 4 hands.
- * Prevailing wind advances after each round completes.
- * Dealer stays if they win; otherwise rotates to next player.
+ * A full HK Mahjong game = 4 wind rounds (East, South, West, North).
+ * Within a round, the dealership passes through seats 0 -> 1 -> 2 -> 3.
+ * The dealer redeals (keeps the dealership) when they win or the hand is a
+ * draw; when a non-dealer wins, the dealership moves to the next seat.
+ * When the dealership would pass beyond seat 3, the prevailing wind advances
+ * and the dealership returns to seat 0. After the North round completes,
+ * the game is over.
  */
 
 export type RoundState = {
@@ -14,7 +18,7 @@ export type RoundState = {
   prevailingWind: Wind;
   /** Which round we're in (0-3, one per wind) */
   roundNumber: number;
-  /** Which hand within the current round (0+, resets when round advances) */
+  /** Which hand within the current wind round (0+, includes dealer redeals; resets when the wind advances) */
   handNumber: number;
   /** Current dealer seat index (0-3) */
   dealerIndex: number;
@@ -26,11 +30,19 @@ export type RoundState = {
   currentGame: GameState | null;
   /** Seed base for deterministic games */
   seedBase: number;
+  /** Minimum faan required to win, passed to each hand */
+  minFaan: number;
 };
 
 const WIND_ORDER: Wind[] = [Wind.East, Wind.South, Wind.West, Wind.North];
 
-export function initRound(options: { seed?: number; scores?: [number, number, number, number] } = {}): RoundState {
+export type RoundOptions = {
+  seed?: number;
+  scores?: [number, number, number, number];
+  minFaan?: number;
+};
+
+export function initRound(options: RoundOptions = {}): RoundState {
   const seedBase = options.seed ?? Math.floor(Math.random() * 100000);
   const state: RoundState = {
     prevailingWind: Wind.East,
@@ -41,6 +53,7 @@ export function initRound(options: { seed?: number; scores?: [number, number, nu
     gameOver: false,
     currentGame: null,
     seedBase,
+    minFaan: options.minFaan ?? 3,
   };
   return startNewHand(state);
 }
@@ -48,13 +61,21 @@ export function initRound(options: { seed?: number; scores?: [number, number, nu
 export function startNewHand(round: RoundState): RoundState {
   const seed = round.seedBase + round.roundNumber * 100 + round.handNumber;
   const seatWinds = computeSeatWinds(round.dealerIndex);
-  const game = initGame({ seed });
+  const game = initGame({ seed, minFaan: round.minFaan });
+
+  // initGame picks its own (random) dealer and deals that seat 14 tiles.
+  // Rotate the dealt player states so the 14-tile dealer hand lands on
+  // round.dealerIndex, preserving relative turn order.
+  const players = [0, 1, 2, 3].map(
+    (i) => game.players[(i - round.dealerIndex + game.dealerIndex + 4) % 4],
+  ) as GameState['players'];
 
   // Override seat winds and prevailing wind
   return {
     ...round,
     currentGame: {
       ...game,
+      players,
       prevailingWind: round.prevailingWind,
       seatWinds,
       dealerIndex: round.dealerIndex,
@@ -66,51 +87,47 @@ export function startNewHand(round: RoundState): RoundState {
 /**
  * After a hand finishes, advance the round state.
  * Returns updated RoundState with the next hand started,
- * or gameOver = true if all 4 rounds are done.
+ * or gameOver = true (and currentGame = null) if all 4 rounds are done.
+ *
+ * @param winnerIndex seat of the winner, or null for a draw (wall exhausted)
  */
 export function advanceRound(round: RoundState, winnerIndex: number | null): RoundState {
-  const dealerWon = winnerIndex === round.dealerIndex;
-  let { dealerIndex, handNumber, roundNumber, prevailingWind, gameOver } = round;
+  const dealerStays = winnerIndex === null || winnerIndex === round.dealerIndex;
 
-  if (dealerWon || winnerIndex === null) {
-    // Dealer stays — just increment hand number (extra hand)
-    handNumber++;
-  } else {
-    // Rotate dealer
-    const nextDealer = (dealerIndex + 1) % 4;
+  let { dealerIndex, handNumber, roundNumber, prevailingWind } = round;
 
-    if (nextDealer <= dealerIndex || (dealerIndex === 3 && nextDealer === 0)) {
-      // Completed a full rotation — advance round
-      // A round ends when dealer rotates past the starting seat for that round
+  handNumber++;
+
+  if (!dealerStays) {
+    dealerIndex++;
+    if (dealerIndex > 3) {
+      // Dealership passed beyond seat 3: the prevailing wind advances.
+      dealerIndex = 0;
       handNumber = 0;
-      dealerIndex = nextDealer;
-
-      if (nextDealer === 0) {
-        // Full rotation complete — advance prevailing wind
-        roundNumber++;
-        if (roundNumber >= 4) {
-          gameOver = true;
-          return { ...round, roundNumber, gameOver, currentGame: null };
-        }
-        prevailingWind = WIND_ORDER[roundNumber];
+      roundNumber++;
+      if (roundNumber >= 4) {
+        // North round complete — game over.
+        return {
+          ...round,
+          roundNumber,
+          handNumber: 0,
+          dealerIndex: 0,
+          gameOver: true,
+          currentGame: null,
+        };
       }
-    } else {
-      handNumber = 0;
-      dealerIndex = nextDealer;
+      prevailingWind = WIND_ORDER[roundNumber];
     }
   }
 
-  const newRound: RoundState = {
+  return startNewHand({
     ...round,
     prevailingWind,
     roundNumber,
     handNumber,
     dealerIndex,
-    gameOver,
     currentGame: null,
-  };
-
-  return startNewHand(newRound);
+  });
 }
 
 /**

@@ -2,16 +2,32 @@ import { type GameState, GamePhase, type PlayerState, type GameAction, MeldType 
 import { type Tile, Wind, tilesMatch, tileToString } from './tiles';
 import { buildWall, drawFromLive, drawFromDead } from './wall';
 import { dealTiles } from './deal';
-import { isWinningHandFromTiles } from './winDetection';
+import { meetsWinRequirement } from './winCheck';
 
 export type GameOptions = {
   seed?: number;
   minFaan?: number; // default 3
 };
 
+function shuffleWinds(): [Wind, Wind, Wind, Wind] {
+  const winds = [Wind.East, Wind.South, Wind.West, Wind.North] as Wind[];
+  for (let i = winds.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [winds[i], winds[j]] = [winds[j], winds[i]];
+  }
+  return winds as [Wind, Wind, Wind, Wind];
+}
+
 export function initGame(options: GameOptions = {}): GameState {
   const wall = buildWall(options.seed);
-  const { hands, bonusTiles, wall: remainingWall } = dealTiles(wall);
+  // Seeded games are fully deterministic: East stays at seat 0.
+  // Unseeded games randomize which seat holds each wind.
+  const seatWinds: [Wind, Wind, Wind, Wind] = options.seed != null
+    ? [Wind.East, Wind.South, Wind.West, Wind.North]
+    : shuffleWinds();
+  const dealerIndex = seatWinds.indexOf(Wind.East);
+
+  const { hands, bonusTiles, wall: remainingWall } = dealTiles(wall, dealerIndex);
 
   const players = hands.map((hand, i): PlayerState => ({
     hand,
@@ -24,16 +40,21 @@ export function initGame(options: GameOptions = {}): GameState {
     phase: GamePhase.Discarding, // East has 14 tiles, must discard
     wall: remainingWall,
     players,
-    activePlayer: 0,
+    activePlayer: dealerIndex,
     prevailingWind: Wind.East,
-    seatWinds: [Wind.East, Wind.South, Wind.West, Wind.North],
-    dealerIndex: 0,
+    seatWinds,
+    dealerIndex,
     turnNumber: 0,
+    discardSeq: 0,
     lastDiscard: null,
     currentDraw: null,
     winner: null,
     winningTile: null,
     selfDrawn: false,
+    minFaan: options.minFaan ?? 3,
+    lastDrawFromDeadWall: false,
+    winContext: null,
+    pendingKong: null,
   };
 }
 
@@ -47,7 +68,7 @@ export function applyAction(state: GameState, action: GameAction): GameState {
     case 'kong': return handleKong(state);
     case 'concealed_kong': return handleConcealedKong(state, action.tileId);
     case 'add_kong': return handleAddKong(state, action.tileId);
-    case 'win': return handleWin(state);
+    case 'win': return handleWin(state, action.player);
     default: return state;
   }
 }
@@ -61,11 +82,12 @@ function handleDiscard(state: GameState, tileId: string): GameState {
   const newHand = [...player.hand];
   newHand.splice(tileIdx, 1);
 
+  const nextSeq = state.discardSeq + 1;
   const newPlayers = [...state.players] as GameState['players'];
   newPlayers[state.activePlayer] = {
     ...player,
     hand: newHand,
-    discards: [...player.discards, tile],
+    discards: [...player.discards, { tile, seq: nextSeq }],
   };
 
   return {
@@ -74,11 +96,49 @@ function handleDiscard(state: GameState, tileId: string): GameState {
     phase: GamePhase.CallWindow,
     lastDiscard: { tile, player: state.activePlayer },
     currentDraw: null,
+    discardSeq: nextSeq,
   };
 }
 
 function handlePass(state: GameState): GameState {
   if (state.phase !== GamePhase.CallWindow) return state;
+
+  // Rob-the-kong window: nobody robbed, so complete the pending kong
+  if (state.pendingKong && state.lastDiscard?.isKongRob) {
+    const { player: kongPlayer, pongMeldIndex } = state.pendingKong;
+    const kongTile = state.lastDiscard.tile;
+    const player = state.players[kongPlayer];
+
+    const drawResult = drawFromDead(state.wall);
+    if (!drawResult) throw new Error('Dead wall exhausted');
+
+    const newMelds = [...player.melds];
+    newMelds[pongMeldIndex] = {
+      type: MeldType.Kong,
+      tiles: [...player.melds[pongMeldIndex].tiles, kongTile],
+      fromPlayer: player.melds[pongMeldIndex].fromPlayer,
+    };
+
+    const newPlayers = [...state.players] as GameState['players'];
+    newPlayers[kongPlayer] = {
+      ...player,
+      hand: [...player.hand, drawResult.tile],
+      melds: newMelds,
+    };
+
+    return {
+      ...state,
+      wall: drawResult.wall,
+      players: newPlayers,
+      phase: GamePhase.Discarding,
+      activePlayer: kongPlayer,
+      lastDiscard: null,
+      pendingKong: null,
+      currentDraw: drawResult.tile,
+      lastDrawFromDeadWall: true,
+    };
+  }
+
   // Move to next player's draw phase
   const nextPlayer = (state.lastDiscard!.player + 1) % 4;
   return {
@@ -107,6 +167,7 @@ function handleDraw(state: GameState): GameState {
     players: newPlayers,
     phase: GamePhase.Discarding,
     currentDraw: result.tile,
+    lastDrawFromDeadWall: false,
     turnNumber: state.turnNumber + 1,
   };
 }
@@ -121,6 +182,25 @@ function findMatchingTiles(hand: Tile[], target: Tile, count: number): number[] 
   return indices.length === count ? indices : [];
 }
 
+/** Remove the claimed discard from the discarder's discard list and return updated players array */
+function removeLastDiscard(players: GameState['players'], discarder: number, discardedTile: Tile): GameState['players'] {
+  const newPlayers = [...players] as GameState['players'];
+  const discarderDiscards = [...players[discarder].discards];
+  // Remove the discard entry matching this tile (search from end)
+  let idx = -1;
+  for (let i = discarderDiscards.length - 1; i >= 0; i--) {
+    if (discarderDiscards[i].tile.id === discardedTile.id) {
+      idx = i;
+      break;
+    }
+  }
+  if (idx !== -1) {
+    discarderDiscards.splice(idx, 1);
+    newPlayers[discarder] = { ...players[discarder], discards: discarderDiscards };
+  }
+  return newPlayers;
+}
+
 function removeByIndices(arr: Tile[], indices: number[]): Tile[] {
   const sorted = [...indices].sort((a, b) => b - a); // remove from end first
   const result = [...arr];
@@ -132,6 +212,7 @@ function removeByIndices(arr: Tile[], indices: number[]): Tile[] {
 
 function handlePong(state: GameState): GameState {
   if (state.phase !== GamePhase.CallWindow || !state.lastDiscard) return state;
+  if (state.lastDiscard.isKongRob) return state; // only win is allowed during a rob window
   const discardedTile = state.lastDiscard.tile;
   const discarder = state.lastDiscard.player;
 
@@ -143,9 +224,9 @@ function handlePong(state: GameState): GameState {
       const usedTiles = indices.map(i => state.players[p].hand[i]);
       const newHand = removeByIndices(state.players[p].hand, indices);
 
-      const newPlayers = [...state.players] as GameState['players'];
+      const newPlayers = removeLastDiscard(state.players, discarder, discardedTile);
       newPlayers[p] = {
-        ...state.players[p],
+        ...newPlayers[p],
         hand: newHand,
         melds: [...state.players[p].melds, {
           type: MeldType.Pong,
@@ -168,6 +249,7 @@ function handlePong(state: GameState): GameState {
 
 function handleChow(state: GameState, tileIds: [string, string]): GameState {
   if (state.phase !== GamePhase.CallWindow || !state.lastDiscard) return state;
+  if (state.lastDiscard.isKongRob) return state; // only win is allowed during a rob window
   const discardedTile = state.lastDiscard.tile;
   const discarder = state.lastDiscard.player;
 
@@ -188,9 +270,9 @@ function handleChow(state: GameState, tileIds: [string, string]): GameState {
 
   const newHand = removeByIndices(hand, [idx1, idx2].sort((a, b) => b - a));
 
-  const newPlayers = [...state.players] as GameState['players'];
+  const newPlayers = removeLastDiscard(state.players, discarder, discardedTile);
   newPlayers[caller] = {
-    ...state.players[caller],
+    ...newPlayers[caller],
     hand: newHand,
     melds: [...state.players[caller].melds, {
       type: MeldType.Chow,
@@ -219,6 +301,7 @@ function isValidSequence(tiles: Tile[]): boolean {
 
 function handleKong(state: GameState): GameState {
   if (state.phase !== GamePhase.CallWindow || !state.lastDiscard) return state;
+  if (state.lastDiscard.isKongRob) return state; // only win is allowed during a rob window
   const discardedTile = state.lastDiscard.tile;
   const discarder = state.lastDiscard.player;
 
@@ -235,9 +318,9 @@ function handleKong(state: GameState): GameState {
       if (!drawResult) throw new Error('Dead wall exhausted');
       newHand.push(drawResult.tile);
 
-      const newPlayers = [...state.players] as GameState['players'];
+      const newPlayers = removeLastDiscard(state.players, discarder, discardedTile);
       newPlayers[p] = {
-        ...state.players[p],
+        ...newPlayers[p],
         hand: newHand,
         melds: [...state.players[p].melds, {
           type: MeldType.Kong,
@@ -253,6 +336,8 @@ function handleKong(state: GameState): GameState {
         phase: GamePhase.Discarding,
         activePlayer: p,
         lastDiscard: null,
+        currentDraw: drawResult.tile,
+        lastDrawFromDeadWall: true,
       };
     }
   }
@@ -291,6 +376,8 @@ function handleConcealedKong(state: GameState, tileId: string): GameState {
     wall: drawResult.wall,
     players: newPlayers,
     phase: GamePhase.Discarding,
+    currentDraw: drawResult.tile,
+    lastDrawFromDeadWall: true,
   };
 }
 
@@ -310,6 +397,26 @@ function handleAddKong(state: GameState, tileId: string): GameState {
 
   const newHand = [...player.hand];
   newHand.splice(tileIdx, 1);
+
+  // Robbing the kong (搶槓): if any other player can win on the added tile,
+  // open a call window instead of completing the kong.
+  for (let offset = 1; offset < 4; offset++) {
+    const p = (state.activePlayer + offset) % 4;
+    const other = state.players[p];
+    const robContext = { robbedKong: true, lastTile: state.wall.live.length === 0 };
+    if (meetsWinRequirement([...other.hand, tile], other.melds, other.bonusTiles, state, p, false, robContext)) {
+      const newPlayers = [...state.players] as GameState['players'];
+      newPlayers[state.activePlayer] = { ...player, hand: newHand };
+      return {
+        ...state,
+        players: newPlayers,
+        phase: GamePhase.CallWindow,
+        lastDiscard: { tile, player: state.activePlayer, isKongRob: true },
+        pendingKong: { player: state.activePlayer, tileId, pongMeldIndex: pongIdx },
+        currentDraw: null,
+      };
+    }
+  }
 
   // Draw replacement from dead wall
   const drawResult = drawFromDead(state.wall);
@@ -335,41 +442,71 @@ function handleAddKong(state: GameState, tileId: string): GameState {
     wall: drawResult.wall,
     players: newPlayers,
     phase: GamePhase.Discarding,
+    currentDraw: drawResult.tile,
+    lastDrawFromDeadWall: true,
   };
 }
 
-function handleWin(state: GameState): GameState {
+function handleWin(state: GameState, claimant?: number): GameState {
   // Self-draw win: active player has 14 tiles in Discarding phase
   if (state.phase === GamePhase.Discarding) {
+    if (claimant != null && claimant !== state.activePlayer) return state;
     const player = state.players[state.activePlayer];
-    if (isWinningHandFromTiles(player.hand, player.melds)) {
+    const winContext = {
+      kongReplacement: !!state.lastDrawFromDeadWall,
+      lastTile: state.wall.live.length === 0,
+      robbedKong: false,
+    };
+    if (meetsWinRequirement(player.hand, player.melds, player.bonusTiles, state, state.activePlayer, true, winContext)) {
       return {
         ...state,
         phase: GamePhase.Finished,
         winner: state.activePlayer,
         winningTile: state.currentDraw,
         selfDrawn: true,
+        winContext,
       };
     }
-    return state; // not a winning hand
+    return state;
   }
 
-  // Discard win: during CallWindow, a player claims the discard to complete their hand
+  // Discard win: during CallWindow, a player claims the discard to complete their hand.
+  // (Also covers robbing the kong: the "discard" is the tile being added to a pong.)
   if (state.phase === GamePhase.CallWindow && state.lastDiscard) {
     const discardedTile = state.lastDiscard.tile;
     const discarder = state.lastDiscard.player;
+    const winContext = {
+      kongReplacement: false,
+      lastTile: state.wall.live.length === 0,
+      robbedKong: !!state.lastDiscard.isKongRob,
+    };
 
-    // Check each player (not the discarder) if adding the discard completes their hand
-    for (let p = 0; p < 4; p++) {
+    // If a claimant is given, only that seat may win. Otherwise scan in
+    // turn order from the discarder's right (HK rule: closest to discarder wins).
+    const candidates = claimant != null
+      ? [claimant]
+      : [1, 2, 3].map(offset => (discarder + offset) % 4);
+
+    for (const p of candidates) {
       if (p === discarder) continue;
       const handWithDiscard = [...state.players[p].hand, discardedTile];
-      if (isWinningHandFromTiles(handWithDiscard, state.players[p].melds)) {
+      if (meetsWinRequirement(handWithDiscard, state.players[p].melds, state.players[p].bonusTiles, state, p, false, winContext)) {
+        const newPlayers = removeLastDiscard(state.players, discarder, discardedTile);
+        // Add the claimed tile to the winner's hand so the Finished state
+        // holds the full 14-tile winning hand (scoring & display depend on it)
+        newPlayers[p] = {
+          ...newPlayers[p],
+          hand: [...newPlayers[p].hand, discardedTile],
+        };
         return {
           ...state,
+          players: newPlayers,
           phase: GamePhase.Finished,
           winner: p,
           winningTile: discardedTile,
           selfDrawn: false,
+          winContext,
+          pendingKong: null,
         };
       }
     }

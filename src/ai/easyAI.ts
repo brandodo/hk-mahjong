@@ -2,7 +2,7 @@ import { type AIPlayer } from './types';
 import { type GameState, type GameAction, GamePhase } from '../engine/gameState';
 import { tilesMatch, tileToString, TileKind } from '../engine/tiles';
 import { rankTilesForDiscard } from './shanten';
-import { isWinningHandFromTiles } from '../engine/winDetection';
+import { meetsWinRequirement } from '../engine/winCheck';
 
 /**
  * Easy AI:
@@ -22,8 +22,12 @@ export const easyAI: AIPlayer = {
     // Discarding phase — pick a tile to discard
     if (state.phase === GamePhase.Discarding && state.activePlayer === playerIndex) {
       // Check for win first
-      if (isWinningHandFromTiles(player.hand, player.melds)) {
-        return { type: 'win' };
+      const selfDrawContext = {
+        kongReplacement: !!state.lastDrawFromDeadWall,
+        lastTile: state.wall.live.length === 0,
+      };
+      if (meetsWinRequirement(player.hand, player.melds, player.bonusTiles, state, playerIndex, true, selfDrawContext)) {
+        return { type: 'win', player: playerIndex };
       }
 
       // Check for concealed kong
@@ -42,10 +46,11 @@ export const easyAI: AIPlayer = {
       // Rank tiles and discard
       const ranked = rankTilesForDiscard(player.hand, player.melds.length);
 
-      // 30% chance of suboptimal play: pick from bottom half
+      // 30% chance of suboptimal play: ranked is best-discard-first, so the
+      // BACK half holds the useful tiles — sample from there to play worse
       if (Math.random() < 0.3 && ranked.length > 2) {
-        const bottomHalf = ranked.slice(0, Math.ceil(ranked.length / 2));
-        const pick = bottomHalf[Math.floor(Math.random() * bottomHalf.length)];
+        const backHalf = ranked.slice(Math.floor(ranked.length / 2));
+        const pick = backHalf[Math.floor(Math.random() * backHalf.length)];
         return { type: 'discard', tileId: pick.id };
       }
 
@@ -58,10 +63,17 @@ export const easyAI: AIPlayer = {
       const discard = state.lastDiscard.tile;
 
       // Check win first
+      const callContext = {
+        robbedKong: !!state.lastDiscard.isKongRob,
+        lastTile: state.wall.live.length === 0,
+      };
       const handWithDiscard = [...player.hand, discard];
-      if (isWinningHandFromTiles(handWithDiscard, player.melds)) {
-        return { type: 'win' };
+      if (meetsWinRequirement(handWithDiscard, player.melds, player.bonusTiles, state, playerIndex, false, callContext)) {
+        return { type: 'win', player: playerIndex };
       }
+
+      // Rob-the-kong window: only win or pass
+      if (state.lastDiscard.isKongRob) return { type: 'pass' };
 
       // Aggressively call pong/kong
       const matchCount = player.hand.filter(t => tilesMatch(t, discard)).length;

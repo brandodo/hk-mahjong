@@ -5,27 +5,28 @@ type TileProps = {
   tile: TileType;
   faceUp?: boolean;
   selected?: boolean;
+  highlighted?: boolean;
   onPress?: () => void;
-  size?: 'small' | 'medium' | 'large';
+  size?: 'tiny' | 'small' | 'medium' | 'large';
 };
 
 const SUIT_SYMBOLS: Record<Suit, string[]> = {
-  [Suit.Bamboo]:     ['', '🀐', '🀑', '🀒', '🀓', '🀔', '🀕', '🀖', '🀗', '🀘'],
-  [Suit.Characters]: ['', '🀇', '🀈', '🀉', '🀊', '🀋', '🀌', '🀍', '🀎', '🀏'],
-  [Suit.Dots]:       ['', '🀙', '🀚', '🀛', '🀜', '🀝', '🀞', '🀟', '🀠', '🀡'],
+  [Suit.Bamboo]:     ['', '\u{1F010}', '\u{1F011}', '\u{1F012}', '\u{1F013}', '\u{1F014}', '\u{1F015}', '\u{1F016}', '\u{1F017}', '\u{1F018}'],
+  [Suit.Characters]: ['', '\u{1F007}', '\u{1F008}', '\u{1F009}', '\u{1F00A}', '\u{1F00B}', '\u{1F00C}', '\u{1F00D}', '\u{1F00E}', '\u{1F00F}'],
+  [Suit.Dots]:       ['', '\u{1F019}', '\u{1F01A}', '\u{1F01B}', '\u{1F01C}', '\u{1F01D}', '\u{1F01E}', '\u{1F01F}', '\u{1F020}', '\u{1F021}'],
 };
 
 const WIND_SYMBOLS: Record<Wind, string> = {
-  [Wind.East]: '🀀',
-  [Wind.South]: '🀁',
-  [Wind.West]: '🀂',
-  [Wind.North]: '🀃',
+  [Wind.East]: '\u{1F000}',
+  [Wind.South]: '\u{1F001}',
+  [Wind.West]: '\u{1F002}',
+  [Wind.North]: '\u{1F003}',
 };
 
 const DRAGON_SYMBOLS: Record<Dragon, string> = {
-  [Dragon.Red]: '🀄',
-  [Dragon.Green]: '🀅',
-  [Dragon.White]: '🀆',
+  [Dragon.Red]: '\u{1F004}\uFE0E',
+  [Dragon.Green]: '\u{1F005}',
+  [Dragon.White]: '\u{1F006}',
 };
 
 const SUIT_LABELS: Record<Suit, string> = {
@@ -69,7 +70,7 @@ function getTileDisplay(tile: TileType): { symbol: string; label: string; color:
       };
     case TileKind.Bonus:
       return {
-        symbol: tile.bonusType === BonusType.Flower ? '🌸' : '🍂',
+        symbol: tile.bonusType === BonusType.Flower ? '\u{1F338}' : '\u{1F342}',
         label: `${tile.bonusType === BonusType.Flower ? 'F' : 'S'}${tile.number}`,
         color: tile.bonusType === BonusType.Flower ? '#CC0066' : '#CC6600',
       };
@@ -77,18 +78,21 @@ function getTileDisplay(tile: TileType): { symbol: string; label: string; color:
 }
 
 const SIZES = {
-  small: { width: 28, height: 38, fontSize: 18, labelSize: 8 },
-  medium: { width: 36, height: 50, fontSize: 24, labelSize: 10 },
-  large: { width: 44, height: 60, fontSize: 30, labelSize: 12 },
+  tiny: { width: 24, height: 32, fontSize: 22, labelSize: 7 },
+  small: { width: 30, height: 40, fontSize: 28, labelSize: 8 },
+  medium: { width: 38, height: 52, fontSize: 36, labelSize: 10 },
+  large: { width: 46, height: 64, fontSize: 44, labelSize: 12 },
 };
 
-export default function Tile({ tile, faceUp = true, selected = false, onPress, size = 'medium' }: TileProps) {
+export default function Tile({ tile, faceUp = true, selected = false, highlighted = false, onPress, size = 'medium' }: TileProps) {
   const dim = SIZES[size];
 
   if (!faceUp) {
     return (
       <View style={[styles.tile, styles.tileBack, { width: dim.width, height: dim.height }]}>
-        <View style={styles.backPattern} />
+        <View style={styles.backInner}>
+          <View style={styles.backDiamond} />
+        </View>
       </View>
     );
   }
@@ -103,51 +107,98 @@ export default function Tile({ tile, faceUp = true, selected = false, onPress, s
         styles.tileFace,
         { width: dim.width, height: dim.height },
         selected && styles.tileSelected,
+        highlighted && styles.tileHighlighted,
       ]}
     >
-      <Text style={[styles.symbol, { fontSize: dim.fontSize }]}>{symbol}</Text>
-      <Text style={[styles.label, { fontSize: dim.labelSize, color }]}>{label}</Text>
+      <Text style={[styles.symbol, { fontSize: dim.fontSize, lineHeight: dim.fontSize * 1.1, color }]}>{symbol}</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   tile: {
-    borderRadius: 4,
+    borderRadius: 6,
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 2,
-    elevation: 3,
+    overflow: 'hidden',
   },
   tileFace: {
-    backgroundColor: '#FFFFF0',
-    borderColor: '#C0B090',
+    backgroundColor: '#FFFFF5',
+    borderTopWidth: 1.5,
+    borderLeftWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderRightWidth: 2.5,
+    borderTopColor: '#F5F0E0',
+    borderLeftColor: '#EDE8D8',
+    borderBottomColor: '#A89878',
+    borderRightColor: '#B8A888',
+    shadowColor: '#000',
+    shadowOffset: { width: 1, height: 3 },
+    shadowOpacity: 0.35,
+    shadowRadius: 4,
+    elevation: 6,
   },
   tileBack: {
-    backgroundColor: '#1B5E20',
-    borderColor: '#0D3B0E',
+    backgroundColor: '#0E6B30',
+    borderTopWidth: 1.5,
+    borderLeftWidth: 1.5,
+    borderBottomWidth: 2.5,
+    borderRightWidth: 2.5,
+    borderTopColor: '#2AAF5C',
+    borderLeftColor: '#1E9B4A',
+    borderBottomColor: '#074A1E',
+    borderRightColor: '#085A22',
+    shadowColor: '#000',
+    shadowOffset: { width: 1, height: 3 },
+    shadowOpacity: 0.4,
+    shadowRadius: 3,
+    elevation: 5,
   },
-  backPattern: {
-    width: '60%',
-    height: '60%',
-    borderRadius: 2,
+  backInner: {
+    width: '70%',
+    height: '70%',
+    borderRadius: 3,
     borderWidth: 1,
-    borderColor: '#2E7D32',
-    backgroundColor: '#1B7A24',
+    borderColor: '#2AAF5C',
+    backgroundColor: '#0A7B34',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  backDiamond: {
+    width: 8,
+    height: 8,
+    backgroundColor: '#2AAF5C',
+    transform: [{ rotate: '45deg' }],
+    borderRadius: 1,
   },
   tileSelected: {
-    transform: [{ translateY: -8 }],
-    borderColor: '#FFD700',
-    borderWidth: 2,
+    transform: [{ translateY: -10 }],
+    borderTopColor: '#FFE066',
+    borderLeftColor: '#FFD700',
+    borderBottomColor: '#B8860B',
+    borderRightColor: '#DAA520',
     shadowColor: '#FFD700',
-    shadowOpacity: 0.4,
+    shadowOpacity: 0.6,
+    shadowRadius: 8,
+    elevation: 10,
+  },
+  tileHighlighted: {
+    transform: [{ scale: 1.12 }],
+    borderTopColor: '#80FFFF',
+    borderLeftColor: '#60E0FF',
+    borderBottomColor: '#008BA0',
+    borderRightColor: '#00A0B8',
+    backgroundColor: '#F0FFFF',
+    shadowColor: '#00E5FF',
+    shadowOpacity: 0.8,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 14,
   },
   symbol: {
-    lineHeight: 32,
+    textAlign: 'center',
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   label: {
     fontWeight: 'bold',

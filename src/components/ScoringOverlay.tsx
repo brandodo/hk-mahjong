@@ -112,7 +112,7 @@ export default function ScoringOverlay({
 
         {/* Action button */}
         <Pressable
-          style={styles.button}
+          style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
           onPress={gameOver ? onGameOver : onNextHand}
         >
           <Text style={styles.buttonText}>
@@ -133,27 +133,36 @@ const styles = StyleSheet.create({
     zIndex: 100,
   },
   container: {
-    backgroundColor: '#1a3a1a',
-    borderRadius: 16,
+    backgroundColor: '#0D2818',
+    borderRadius: 18,
     padding: 20,
     width: '90%',
     maxHeight: '85%',
     borderWidth: 2,
-    borderColor: '#c9a336',
+    borderColor: '#D4AF37',
+    shadowColor: '#D4AF37',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.15,
+    shadowRadius: 20,
+    elevation: 20,
   },
   title: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#c9a336',
+    color: '#FFD700',
     textAlign: 'center',
     marginBottom: 16,
+    textShadowColor: 'rgba(212, 175, 55, 0.3)',
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 12,
   },
   sectionTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#e8dcc8',
+    color: '#D4AF37',
     marginTop: 12,
     marginBottom: 8,
+    letterSpacing: 0.5,
   },
   handRow: {
     flexDirection: 'row',
@@ -166,13 +175,15 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   label: {
-    color: '#aaa',
+    color: '#888',
     fontSize: 13,
   },
   faanList: {
-    backgroundColor: '#0d1f0d',
-    borderRadius: 8,
-    padding: 10,
+    backgroundColor: 'rgba(0, 0, 0, 0.3)',
+    borderRadius: 10,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.05)',
   },
   faanRow: {
     flexDirection: 'row',
@@ -180,17 +191,17 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   faanName: {
-    color: '#e8dcc8',
+    color: '#E8DCC8',
     fontSize: 14,
   },
   faanValue: {
-    color: '#c9a336',
+    color: '#D4AF37',
     fontSize: 14,
     fontWeight: '600',
   },
   totalRow: {
     borderTopWidth: 1,
-    borderTopColor: '#333',
+    borderTopColor: 'rgba(255, 255, 255, 0.1)',
     marginTop: 6,
     paddingTop: 6,
   },
@@ -200,14 +211,16 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
   },
   totalValue: {
-    color: '#c9a336',
+    color: '#FFD700',
     fontSize: 16,
     fontWeight: 'bold',
   },
   paymentList: {
-    backgroundColor: '#0d1f0d',
-    borderRadius: 8,
-    padding: 10,
+    backgroundColor: 'rgba(0, 0, 0, 0.3)',
+    borderRadius: 10,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.05)',
   },
   paymentRow: {
     flexDirection: 'row',
@@ -215,13 +228,13 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   paymentPlayer: {
-    color: '#e8dcc8',
+    color: '#E8DCC8',
     fontSize: 14,
   },
   paymentAmount: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#e8dcc8',
+    color: '#E8DCC8',
   },
   gain: {
     color: '#4ade80',
@@ -230,15 +243,25 @@ const styles = StyleSheet.create({
     color: '#f87171',
   },
   button: {
-    backgroundColor: '#c9a336',
-    borderRadius: 8,
+    backgroundColor: '#D4AF37',
+    borderRadius: 10,
     paddingVertical: 12,
     marginTop: 16,
     alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.4,
+    shadowRadius: 4,
+    elevation: 6,
+  },
+  buttonPressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.97 }],
   },
   buttonText: {
-    color: '#1a3a1a',
+    color: '#0D2818',
     fontSize: 16,
     fontWeight: 'bold',
+    letterSpacing: 0.5,
   },
 });

@@ -25,7 +25,13 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "name": "HK Mahjong",
+      "shortName": "Mahjong",
+      "display": "standalone",
+      "orientation": "portrait",
+      "backgroundColor": "#1a472a",
+      "themeColor": "#1a472a"
     },
     "plugins": [
       "expo-router"

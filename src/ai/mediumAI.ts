@@ -2,7 +2,7 @@ import { type AIPlayer } from './types';
 import { type GameState, type GameAction, GamePhase } from '../engine/gameState';
 import { tilesMatch, tileToString, TileKind } from '../engine/tiles';
 import { calculateShanten, rankTilesForDiscard } from './shanten';
-import { isWinningHandFromTiles } from '../engine/winDetection';
+import { meetsWinRequirement } from '../engine/winCheck';
 
 /**
  * Medium AI:
@@ -23,8 +23,12 @@ export const mediumAI: AIPlayer = {
     // Discarding phase
     if (state.phase === GamePhase.Discarding && state.activePlayer === playerIndex) {
       // Check for win
-      if (isWinningHandFromTiles(player.hand, player.melds)) {
-        return { type: 'win' };
+      const selfDrawContext = {
+        kongReplacement: !!state.lastDrawFromDeadWall,
+        lastTile: state.wall.live.length === 0,
+      };
+      if (meetsWinRequirement(player.hand, player.melds, player.bonusTiles, state, playerIndex, true, selfDrawContext)) {
+        return { type: 'win', player: playerIndex };
       }
 
       // Check for concealed kong
@@ -68,10 +72,17 @@ export const mediumAI: AIPlayer = {
       const discard = state.lastDiscard.tile;
 
       // Check win first
+      const callContext = {
+        robbedKong: !!state.lastDiscard.isKongRob,
+        lastTile: state.wall.live.length === 0,
+      };
       const handWithDiscard = [...player.hand, discard];
-      if (isWinningHandFromTiles(handWithDiscard, player.melds)) {
-        return { type: 'win' };
+      if (meetsWinRequirement(handWithDiscard, player.melds, player.bonusTiles, state, playerIndex, false, callContext)) {
+        return { type: 'win', player: playerIndex };
       }
+
+      // Rob-the-kong window: only win or pass
+      if (state.lastDiscard.isKongRob) return { type: 'pass' };
 
       // Only call if it improves shanten
       const currentShanten = calculateShanten(player.hand, player.melds.length);
